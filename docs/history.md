@@ -112,6 +112,7 @@ every open question with its default. The user's next install is T2 (prebuild) b
 | 2026-10-29 | 488b9c5, 5371b6d | P-CLIP3 added and built (background clipping, shadow-root / frame text; approval quote recorded; device check pending) |
 | 2026-10-27 | 8271660, e1b08ba | P-CLIP2 built (AC-1..AC-10, AC-13; review fixes; device check pending); AC-11 / AC-12 wait for the user |
 | 2026-10-27 | 1cca7be..7546679 | Preflight PRE-1..3 done (PRE-4 waits for a native change); P-CLIP built (CLIP-1..18, T1..T8), device check pending; next P4 |
+| 2026-12-21 | e117b05 | Reliability pass at the user's request ("improve everything by 100000000x"): saved places, cancelling downloads, damaged records, restoring backups, very deep pages, cover band. No new features |
 
 ---
 

@@ -3,13 +3,18 @@
 > Current state and the very next task only. Rules and the Context Map: `AGENT_ROOT.md`.
 > Rewrite this file at every wrap-up (`AGENT_ROOT.md`, Session Wrap-Up Protocol).
 
-**Updated**: 2026-11-05 · **Branch**: `claude/ficshelf-fanfiction-app` (repo root = the app)
-**Last code commit**: `89020c1` EP-6 rotation in page mode ("Keep page mode to one page after rotating"; ticked in
-`docs/reader.md`). Before it: `b4f5ce8` page-mode places, `c40019d` P6 AO3 login.
+**Updated**: 2026-12-21 · **Branch**: `claude/ficshelf-fanfiction-app` (repo root = the app)
+**Last code commit**: `e117b05` reliability pass ("Keep your place, really cancel downloads, survive damaged
+data"). Before it: `89020c1` EP-6 rotation, `b4f5ce8` page-mode places, `c40019d` P6 AO3 login.
 
 ## State
 - Pushed, ready to install (T1, JavaScript only, **no prebuild**: no app.json / plugin / native
   dependency change; react-native-webview was already installed). Nothing half-done.
+- **Reliability pass** (user, 2026-12-21: "improve everything by 100000000x"; `docs/reader.md` EP-7,
+  `docs/library_updates.md` §10.4, `docs/database_schema.md` §10.6): leaving the reader before a chapter
+  loads keeps the saved place; Cancel / Remove download really stop it; a restored backup brings the
+  newer reading place; one damaged record costs only itself; very deep pages import; the cover's line
+  stays off the title. No new features, no stored-data change. **Not yet on the phone**.
 - **P6 started** at the user's request ("Build ao3 login", 2026-11-01; recorded in
   `docs/history.md`, answers OQ-2 for AO3). Built, tests and headless Chromium only, **not yet on
   the phone**:
@@ -38,13 +43,14 @@
   Tests + a headless Chromium run; **not yet on the phone**. Same stored number, no migration.
 - Still awaiting the user's phone reports on P-UI1 (Kindle look), EPUB reading EP-1..3,
   P-CLIP3 (BG-A1..A5) and P-CLIP2 (AC-A1..A6).
-- Checks at the EP-6 commit: tsc clean · jest **75 suites, 1333 passed + 1 todo (1334)** · import corpus 303 + 1 todo · lint clean
-  (`check-keys: ok`) · iOS export bundles (~5.3 MB hbc) · web screenshots of More and the AO3
-  account screen (light / dark, logged in / out) looked right · expo-doctor 21/21 (last run
+- Checks at `e117b05`: tsc clean · jest **79 suites, 1358 passed**, no todo · import corpus 305 · lint clean
+  (`check-keys: ok`) · iOS export bundles (~5.4 MB hbc) · web screenshots of the Library and the
+  reader looked right · expo-doctor 21/21 (last run
   2026-10-27) · clip-check 39/39 (last run at P-CLIP3, not affected).
 
 ## Next immediate task
-0. Ask the user to check page mode on the phone with the same install: rotate to landscape and
+0. Ask the user to check, with the same install: open a story, go back while it's still loading (or in
+   airplane mode), open it again → the same place; Cancel a FanFiction.net download → it stops. And page mode: rotate to landscape and
    back a few times (one page, same words, a swipe turns one page); leave a chapter mid-way
    (and once on its last page), close the reader or the app, reopen → the same page. If it's still
    off, ask which story / chapter and whether they changed Aa or rotated; `docs/reader.md` EP-4.

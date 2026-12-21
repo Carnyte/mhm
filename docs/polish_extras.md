@@ -38,7 +38,7 @@ Quality-of-life items from the design that the user hasn't asked for yet.
 - [ ] POL-6 Updates tab grouped by day (optional).
 - [ ] POL-7 Add `react-test-renderer` (19.2.3) to devDependencies explicitly (today it arrives only
       through jest-expo).
-- [x] POL-8 (2026-12-21, `tests/known-titles.test.ts`) A test for the `withKnownTitles` safety net (removing it still passes all AO3 suites).
+- [x] POL-8 (e117b05, `tests/known-titles.test.ts`) A test for the `withKnownTitles` safety net (removing it still passes all AO3 suites).
 
 ### files
 Per item: `src/app/(tabs)/search.tsx`; `src/features/actions.ts`; `src/sources/ao3/{api,adapter}.ts`,
