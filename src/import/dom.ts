@@ -7,6 +7,7 @@
 import { DomHandler, Element, isTag, isText, Text, type AnyNode, type Document, type ParentNode } from 'domhandler';
 import { findAll, findOne, removeElement, textContent } from 'domutils';
 import { parseDocument, Parser, type ParserOptions } from 'htmlparser2';
+import { limitDepth } from '../html/depth';
 
 /** "dc:title" → "title". */
 export const localName = (n: string) => n.slice(n.indexOf(':') + 1).toLowerCase();
@@ -76,12 +77,12 @@ function dropPrefixes(doc: Document): Document {
  * closed where they stand, as XHTML means them; a namespace prefix is dropped from element names.
  */
 export function parseMarkup(s: string, xhtml = false): Document {
-  return dropPrefixes(parseDocument(s, markupOptions(xhtml)));
+  return dropPrefixes(limitDepth(parseDocument(s, markupOptions(xhtml))));
 }
 
 /** parseMarkup for a whole file, with pauses (see parseInSlices). */
 export async function parseMarkupAsync(s: string, pause: () => Promise<void>, xhtml = false): Promise<Document> {
-  return dropPrefixes(await parseInSlices(s, markupOptions(xhtml), pause));
+  return dropPrefixes(limitDepth(await parseInSlices(s, markupOptions(xhtml), pause)));
 }
 
 const BLOCKS = new Set([

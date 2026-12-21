@@ -1551,11 +1551,23 @@ asleep in his chair with the last lantern still burning there.
   [
     'r1/nest, r1/prof: pages with a tag left open before every paragraph (v2.3)',
     ((): Case[] => {
-      const open = (tag: string, n: number) => `<html><head><title>Old Story</title></head><body><h1>Old Story</h1>${Array.from({ length: n }, (_, i) => `${tag}<p>${words(`W${i}x`, 40)}.</p>`).join('\n')}</body></html>`;
+      const open = (tag: string, n: number, each = 40) => `<html><head><title>Old Story</title></head><body><h1>Old Story</h1>${Array.from({ length: n }, (_, i) => `${tag}<p>${words(`W${i}x`, each)}.</p>`).join('\n')}</body></html>`;
       const why = 'The round-1 tree took seconds (O(words × depth)); 99f38f9 on cut the text into parts in linear time.';
       return [
         ...['<font face="Verdana" size="2">', '<div class="para">'].map(
           (tag): Case => ({ name: `r1/nest: 2,000 unclosed ${tag.slice(1, tag.indexOf(' '))} tags`, file: 'old.html', input: () => open(tag, 2000), why, chapters: chapters(4, (i) => `Part ${i}`), words: [20_000, 20_000, 20_000, 20_000], has: ['W1999x39'], ms: 3000, stall: 1500 }),
+        ),
+        ...['<font face="Verdana" size="2">', '<div class="para">'].map(
+          (tag): Case => ({
+            name: `r1/nest: 12,000 unclosed ${tag.slice(1, tag.indexOf(' '))} tags`,
+            file: 'old.html',
+            input: () => open(tag, 12_000, 10),
+            why: 'Overflowed the stack in every tree (the walks over a page are recursive) until src/html/depth.ts took the outermost levels away.',
+            chapters: chapters(6, (i) => `Part ${i}`),
+            words: [20_000, 20_000, 20_000, 20_000, 20_000, 20_000],
+            has: ['W0x0', 'W11999x9'],
+            timeout: 60_000,
+          }),
         ),
         { name: 'r1/prof: 500 unclosed font tags', file: 'old.html', input: () => open('<font face="Verdana" size="2">', 500), chapters: ['Old Story'], words: [20_000] },
         { name: 'r1/prof: 1,000 unclosed font tags', file: 'old.html', input: () => open('<font face="Verdana" size="2">', 1000), why, chapters: ['Part 1', 'Part 2'], words: [20_000, 20_000], warn: /split into 2 parts/ },
@@ -2601,7 +2613,5 @@ for (const [group, cases] of corpus) {
   });
 }
 
-// Not ported: r1/nest at 12,000 levels overflows the stack in every tree (a recursive DOM walk, not a
-// heuristic); r2/nb tests nodesBetween directly (tests/import-epub.test.ts has it); rv/junkh3 runs the
+// Not ported: r2/nb tests nodesBetween directly (tests/import-epub.test.ts has it); rv/junkh3 runs the
 // readability layer on rv/junkh's page, which is ported.
-it.todo('r1/nest: 12,000 unclosed tags overflow the stack in every tree (a recursive walk, outside these heuristics)');

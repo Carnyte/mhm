@@ -21,7 +21,7 @@ import type { ImportGenerator, ImportKind, ImportOrigin } from '../import/types'
 import { libraryMetaFromFfn } from '../sources/ffn/map';
 import { authorKey, normalizeKey, splitKey, toKey, type SourceId, type StoryKey } from '../sources/keys';
 import { isStoryMeta, libraryMetaFromMeta, withKnownTitles } from '../sources/meta';
-import { remapBookmarks, type ChapterRemap } from '../sources/remap';
+import { remapBookmarks, remapChapters, remapStoryState, type ChapterRemap } from '../sources/remap';
 import type { SeriesRef, StoryInfo, StoryMeta, StoryStats, Tag } from '../sources/types';
 import { createStore, useStore } from './store';
 
@@ -249,10 +249,22 @@ interface LibraryState {
   lastSync?: number;
 }
 
+/**
+ * One part of the library. Each is read on its own: a part that can't be read is empty, and never
+ * takes the others with it (the next change would then write those over with nothing).
+ */
+function part<T>(read: () => T, empty: T): T {
+  try {
+    return read();
+  } catch {
+    return empty;
+  }
+}
+
 function load(): LibraryState {
   const stories: Record<StoryKey, LibraryStory> = {};
   const authors: Record<string, SavedAuthor> = {};
-  try {
+  part(() => {
     // The row key decides which story a record is: v1 rows an older build left behind count, and
     // a row whose key names no story (an older build can write `story:undefined`) is ignored.
     for (const [k, v] of kv.entriesSync<unknown>('story:')) {
@@ -260,23 +272,23 @@ function load(): LibraryState {
       const s = key && normalizeStory(v, key);
       if (s) stories[s.key] = stories[s.key] ? mergeStory(stories[s.key], s) : s;
     }
+  }, undefined);
+  part(() => {
     for (const [k, v] of kv.entriesSync<unknown>('author:')) {
       const key = authorKeyFromKv(k.slice('author:'.length));
       const a = key && normalizeAuthor(v, key);
       if (a) authors[a.key] = authors[a.key] ? mergeAuthor(authors[a.key], a) : a;
     }
-    return {
-      stories,
-      authors,
-      bookmarks: normalizeBookmarks(kv.getSync('bookmarks')),
-      collections: normalizeCollections(kv.getSync('collections')),
-      drafts: kv.getSync<Draft[]>('drafts') ?? [],
-      searches: normalizeSearches(kv.getSync('searches')) as RecentSearch[],
-      lastSync: kv.getSync<number>('lastSync'),
-    };
-  } catch {
-    return { stories, authors, bookmarks: [], collections: [], drafts: [], searches: [] };
-  }
+  }, undefined);
+  return {
+    stories,
+    authors,
+    bookmarks: part(() => normalizeBookmarks(kv.getSync('bookmarks')), []),
+    collections: part(() => normalizeCollections(kv.getSync('collections')), []),
+    drafts: part(() => kv.getSync<Draft[]>('drafts') ?? [], []),
+    searches: part(() => normalizeSearches(kv.getSync('searches')) as RecentSearch[], []),
+    lastSync: part(() => kv.getSync<number>('lastSync'), undefined),
+  };
 }
 
 export const libraryStore = createStore<LibraryState>(load());
@@ -511,13 +523,16 @@ export function clearHistory() {
  */
 export function syncAccountList(source: SourceId, kind: 'followed' | 'favorited', stories: AnyStory[]) {
   const keys = new Set(stories.map(keyOf));
-  for (const s of stories) {
-    const prev = libraryStore.get().stories[keyOf(s)];
-    upsertStory(s, { [kind]: true, knownChapters: prev?.knownChapters ?? s.chapters });
-  }
-  for (const s of Object.values(libraryStore.get().stories)) {
-    if (s.source === source && s[kind] && !keys.has(s.key)) patchStory(s.key, { [kind]: false });
-  }
+  // The screens hear about it once: a long list would otherwise redraw them story by story.
+  libraryStore.batch(() => {
+    for (const s of stories) {
+      const prev = libraryStore.get().stories[keyOf(s)];
+      upsertStory(s, { [kind]: true, knownChapters: prev?.knownChapters ?? s.chapters });
+    }
+    for (const s of Object.values(libraryStore.get().stories)) {
+      if (s.source === source && s[kind] && !keys.has(s.key)) patchStory(s.key, { [kind]: false });
+    }
+  });
 }
 
 /** An author as the library saves it. */
@@ -751,6 +766,18 @@ export function exportBackup(): BackupFile {
 }
 
 /**
+ * A backup's record with its reading state under the chapter numbers this library uses, when the
+ * site has renumbered the chapters since (or before) the backup was made.
+ */
+function renumberedLike(s: LibraryStory, prev: LibraryStory | undefined): LibraryStory {
+  const ids = s.chapterIds;
+  if (!ids?.length || !prev?.chapterIds?.length) return s;
+  // The backup only knows later chapters than this phone does: nothing moved, and none are gone.
+  if (prev.chapterIds.every((id, i) => id === ids[i])) return s;
+  return { ...s, ...(remapStoryState(s, remapChapters(ids, prev.chapterIds)) as Partial<LibraryStory>) };
+}
+
+/**
  * Merges a backup into the current library; returns the number of stories imported. Takes v1
  * files (numeric FanFiction.net ids, read as 'ffn:' keys) as well as current ones. An imported
  * story only counts when it's on this device (its reading progress is merged); bookmarks and
@@ -768,14 +795,21 @@ export function importBackup(data: unknown): number {
       const read = normalizeStory(raw);
       if (!read || missing(read.key)) continue;
       // The files an import was linked to are on the device that made the backup, not here.
-      const s = portable(read);
-      const prev = stories[s.key];
+      const prev = stories[read.key];
+      const s = renumberedLike(portable(read), prev);
       const merged: LibraryStory = { ...s, ...prev, inLibrary: s.inLibrary || !!prev?.inLibrary };
       if (prev?.readChapters || s.readChapters) {
         merged.readChapters = [...new Set([...(prev?.readChapters ?? []), ...(s.readChapters ?? [])])].sort((a, b) => a - b);
       }
-      const lastReadAt = Math.max(prev?.lastReadAt ?? 0, s.lastReadAt ?? 0);
-      if (lastReadAt) merged.lastReadAt = lastReadAt;
+      // The reading place comes from whichever was read last, and so does each chapter's own place.
+      const [later, earlier] = (s.lastReadAt ?? 0) > (prev?.lastReadAt ?? 0) ? [s, prev] : [prev ?? s, s];
+      if (later.lastReadAt) merged.lastReadAt = later.lastReadAt;
+      const place = later.lastChapter != null ? later : earlier;
+      if (place?.lastChapter != null) {
+        merged.lastChapter = place.lastChapter;
+        merged.lastProgress = place.lastProgress;
+      }
+      if (later.chapterProgress || earlier?.chapterProgress) merged.chapterProgress = { ...earlier?.chapterProgress, ...later.chapterProgress };
       stories[s.key] = merged;
       persistStory(merged, s.key);
       n++;

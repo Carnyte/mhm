@@ -124,6 +124,15 @@ function migrate(): MigrationResult {
   return migration;
 }
 
+/** One stored row, or nothing when its value is damaged: one bad row never hides the others. */
+function readRow<T>(key: string, value: string): [string, T][] {
+  try {
+    return [[key, JSON.parse(value) as T]];
+  } catch {
+    return [];
+  }
+}
+
 export const kv = {
   get writable(): boolean {
     return migrate().ok;
@@ -140,7 +149,7 @@ export const kv = {
     migrate();
     return keys()
       .filter((k) => k.startsWith(NS + prefix))
-      .map((k) => [k.slice(NS.length), JSON.parse(read(k)!) as T]);
+      .flatMap((k) => readRow<T>(k.slice(NS.length), read(k)!));
   },
   async set(key: string, value: unknown) {
     if (kv.writable) write(NS + key, JSON.stringify(value));

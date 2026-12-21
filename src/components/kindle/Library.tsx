@@ -5,7 +5,7 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openStory, storyMenu } from '../../features/actions';
@@ -237,7 +237,8 @@ function IconBtn({ icon, label, onPress, size = 23 }: { icon: React.ComponentPro
   );
 }
 
-function Tile({ story, width }: { story: LibraryStory; width: number }) {
+// Memoised: every page turned changes one story, and the Library stays mounted under the reader.
+const Tile = memo(function Tile({ story, width }: { story: LibraryStory; width: number }) {
   const c = useTheme();
   const spot = readingSpot(story);
   const line = progressLine(story);
@@ -274,9 +275,9 @@ function Tile({ story, width }: { story: LibraryStory; width: number }) {
       </View>
     </Pressable>
   );
-}
+});
 
-function ListRow({ story }: { story: LibraryStory }) {
+const ListRow = memo(function ListRow({ story }: { story: LibraryStory }) {
   const c = useTheme();
   const downloaded = story.downloaded || story.source === 'local';
   const line = progressLine(story);
@@ -306,7 +307,7 @@ function ListRow({ story }: { story: LibraryStory }) {
       {!downloaded && <Ionicons name="cloud-download-outline" size={16} color={c.textMuted} />}
     </Pressable>
   );
-}
+});
 
 function EmptyShelf({ filter, searching, onSync, loggedIn }: { filter: LibraryFilter; searching: boolean; onSync: () => void; loggedIn: boolean }) {
   if (searching) return <Empty icon="search-outline" title="No matches" message="Nothing on this shelf matches that title, author or fandom." />;

@@ -301,3 +301,45 @@ describe('backup', () => {
     expect(() => lib.importBackup({ app: 'ficshelf', version: 3, stories: [] })).toThrow('newer version');
   });
 });
+
+describe('a damaged record', () => {
+  it('costs only itself: the rest of the library still loads, and isn’t written over', () => {
+    seed(v1KvRows());
+    const real = jest.requireMock('../src/db/kv') as { kv: { getSync: (k: string) => unknown } };
+    let lib!: Library;
+    jest.isolateModules(() => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { kv } = require('../src/db/kv') as typeof real;
+      const get = kv.getSync;
+      kv.getSync = (k: string) => {
+        if (k === 'collections') throw new SyntaxError('Unexpected end of JSON input');
+        return get(k);
+      };
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      lib = require('../src/state/library');
+    });
+    const st = lib.libraryStore.get();
+    expect(Object.keys(st.stories)).toHaveLength(v1Stories.length);
+    expect(st.collections).toEqual([]);
+    expect(st.bookmarks).toHaveLength(v1Bookmarks.length);
+    expect(st.drafts).toHaveLength(1);
+    lib.addBookmark({ storyKey: 'ffn:1001', storyTitle: 'x', chapter: 1, progress: 0 });
+    expect(mockMem.get('bookmarks')).toHaveLength(v1Bookmarks.length + 1);
+  });
+});
+
+describe('big changes', () => {
+  it('syncing a long account list tells the screens once, not once per story', () => {
+    const lib = loadLibrary();
+    lib.syncAccountList('ffn', 'followed', [summary(1), summary(2)]);
+    let told = 0;
+    lib.libraryStore.subscribe(() => told++);
+    lib.syncAccountList('ffn', 'followed', Array.from({ length: 300 }, (_, i) => summary(1000 + i)));
+    expect(told).toBe(1);
+    const stories = lib.libraryStore.get().stories;
+    expect(Object.keys(stories)).toHaveLength(300);
+    expect(stories['ffn:1299']).toMatchObject({ followed: true, knownChapters: 5 });
+    expect(mockMem.has('story:ffn:1')).toBe(false);
+    expect(mockMem.get('story:ffn:1299')).toMatchObject({ followed: true });
+  });
+});

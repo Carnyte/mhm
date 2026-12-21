@@ -78,7 +78,7 @@
 ### 8.5 The golden import corpus (`tests/import-corpus.test.ts` + `tests/helpers/corpus.ts`)
 - Why: three verify → fix rounds on import heuristics oscillated (each fixed one shape and broke another). The corpus pins the right result for every scenario found.
 - 266 cases at creation, 269 at `49442b7`, **299** at `5cc19e8`, in 21 `describe` groups named after
-  repro scripts (`vp/`, `rv/`, `r1/`–`r4/`, `speed:`), plus `it.todo('r1/nest: …')` at line 2555.
+  repro scripts (`vp/`, `rv/`, `r1/`–`r4/`, `speed:`), plus `it.todo('r1/nest: …')` (a real case since 2026-12-21; 305 cases, no todo).
 - **The four rules** (file header; apply to every heuristic change):
   1. Never lose story text silently: anything left out (front matter, comments, furniture) is named in
      a warning with about how many words; under `LEFT_OUT_MIN = 40` (title, byline) no warning needed.

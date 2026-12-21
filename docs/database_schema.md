@@ -124,6 +124,12 @@ allowlist); old builds keep working (FFN rows keep numeric `id`, bookmarks `stor
 ---
 
 ### 10.6 Storage, keys and migration
+- **What happened** (2026-12-21, found by reading): one unreadable value made `load()` give up on bookmarks,
+  collections and drafts too; the next bookmark would have been saved over all the old ones. → Every
+  part loads on its own (`part()` in `src/state/library.ts`) and `entriesSync` skips a damaged row.
+- **What happened** (2026-12-21): restoring a backup took its newer `lastReadAt` but kept this phone's older
+  chapter and place. → The place (`lastChapter`, `lastProgress`, `chapterProgress`) comes from whichever was
+  read last, moved to this library's chapter numbers when the ids differ (`renumberedLike`).
 - FFN and AO3 share ids (3171550). → `StoryKey` everywhere; `keyFromParam()`; `check-keys.ts` in lint.
 - v2 migration review findings (`afafdf2` → `57ec6be`): one damaged `story:0` row failed the upgrade
   every launch; the space check counted 2× while the real cost is about 3× (snapshot + WAL + checkpoint);

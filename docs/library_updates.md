@@ -27,6 +27,12 @@
 ---
 
 ### 10.4 Background work
+- **What happened** (2026-12-21): Cancel didn't cancel. A download only checked for its job before each
+  request, and the chapter already on its way put the job back when it arrived, so it went on (also
+  after Remove download). → Each download is a run with its own identity (`startRun` in
+  `src/features/downloads.ts`), checked after every wait; "is it still mine?", not "is there one?".
+- **What happened** (2026-12-21): syncing an account list told every screen once per story. → Loops over the
+  library go in `libraryStore.batch()`.
 - **What happened**: the AO3 background check had no budget, wasn't oldest-first and saved results only
   at the end; a short iOS window threw everything away and later works were never checked (fixed in
   `6c1015f`). → `BACKGROUND_BUDGET_MS = 25_000`, oldest `lastCheckedAt` first, results per batch,

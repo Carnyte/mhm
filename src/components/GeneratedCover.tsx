@@ -15,6 +15,9 @@ const SPINE: [number, number, string][] = [
   [0.085, 0.12, 'rgba(255,255,255,0.05)'],
 ];
 
+/** Where the band sits: between the longest title (5 lines, centred) and the author, never across the words. */
+const BAND_AT = 0.82;
+
 export function GeneratedCover({
   title,
   author,
@@ -51,7 +54,7 @@ export function GeneratedCover({
           <View key={from} style={{ position: 'absolute', top: 0, bottom: 0, left: width * from, width: Math.max(1, width * (to - from)), backgroundColor: color }} />
         ))}
         <View style={[styles.frame, { top: inset, left: inset, right: inset, bottom: inset }]} />
-        {!!author && coverBand(author) && <View style={[styles.band, { left: inset, right: inset, top: Math.round(height * 0.62) }]} />}
+        {!!author && coverBand(author) && <View testID="cover-band" style={[styles.band, { left: inset, right: inset, top: Math.round(height * BAND_AT) }]} />}
         <Text style={[styles.small, { fontSize: base * 0.52, letterSpacing: base * 0.52 * 0.14, paddingTop: edge, paddingHorizontal: pad, opacity: 0.8 }]} numberOfLines={1}>
           {(site ?? '').toUpperCase()}
         </Text>

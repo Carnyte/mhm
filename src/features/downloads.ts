@@ -41,6 +41,30 @@ function setJob(key: StoryKey, job: DownloadJob | null) {
   });
 }
 
+/**
+ * The download running for each story. A cancel ends that run for good: what it's still waiting
+ * for is dropped when it arrives, and a download started again meanwhile isn't touched by it.
+ */
+const runs = new Map<StoryKey, object>();
+
+/** Starts a run: whether it's still the story's download, and its progress and end (ignored once it isn't). */
+function startRun(key: StoryKey) {
+  const run = {};
+  runs.set(key, run);
+  const active = () => runs.get(key) === run;
+  return {
+    active,
+    progress: (job: Omit<DownloadJob, 'key'>) => {
+      if (active()) setJob(key, { key, ...job });
+    },
+    end: () => {
+      if (!active()) return;
+      runs.delete(key);
+      setJob(key, null);
+    },
+  };
+}
+
 export interface DownloadStoryOpts {
   quiet?: boolean;
   /** Refresh a whole-story download even when it looks current. */
@@ -60,13 +84,15 @@ export async function downloadStory(story: AnyStory, opts: DownloadStoryOpts = {
   // Imported stories are on the device already; there's nowhere to download them from.
   if (!src.caps.download) return;
   if (src.downloadAll) return downloadWhole(story, src, opts);
-  const have = new Set(await chapterStore.list(key));
-  setJob(key, { key, title: story.title, done: 0, total: story.chapters || 1 });
+  const run = startRun(key);
+  run.progress({ title: story.title, done: 0, total: story.chapters || 1 });
   try {
+    const have = new Set(await chapterStore.list(key));
     // Chapter 1 also refreshes metadata (chapter count may have changed).
     let info: StoryInfo | undefined;
     if (!have.has(1) || !('chapterList' in story)) {
       const first = await fetchChapter(key, 1, { quiet: opts.quiet });
+      if (!run.active()) throw cancelled();
       const html = renderChapter(first);
       if (html) await chapterStore.put(key, 1, html);
       have.add(1);
@@ -75,22 +101,25 @@ export async function downloadStory(story: AnyStory, opts: DownloadStoryOpts = {
     const total = info?.chapters ?? story.chapters ?? 1;
     upsertStory(info ?? story, { downloaded: true, inLibrary: true });
     let done = have.size;
-    setJob(key, { key, title: story.title, done, total });
+    run.progress({ title: story.title, done, total });
     for (let n = 1; n <= total; n++) {
       if (have.has(n)) continue;
-      if (!downloadsStore.get()[key]) return; // cancelled
+      if (!run.active()) throw cancelled();
       const html = renderChapter(await fetchChapter(key, n, { quiet: opts.quiet }));
+      if (!run.active()) throw cancelled();
       if (html) await chapterStore.put(key, n, html);
       done++;
-      setJob(key, { key, title: story.title, done, total });
+      run.progress({ title: story.title, done, total });
     }
-    patchStory(key, { downloaded: true, downloadedChapters: await chapterStore.list(key) });
+    const downloadedChapters = await chapterStore.list(key);
+    if (!run.active()) throw cancelled();
+    patchStory(key, { downloaded: true, downloadedChapters });
     if (!opts.quiet) toast(`Downloaded “${story.title}”`, 'success');
   } catch (e) {
     patchStory(key, { downloadedChapters: await chapterStore.list(key) });
-    if (!opts.quiet) toast(`Download stopped: ${errorMessage(e)}`, 'error');
+    if (!opts.quiet && (e as Error).name !== 'AbortError') toast(`Download stopped: ${errorMessage(e)}`, 'error');
   } finally {
-    setJob(key, null);
+    run.end();
   }
 }
 
@@ -100,7 +129,8 @@ const cancelled = () => Object.assign(new Error('The download was cancelled.'), 
 async function downloadWhole(story: AnyStory, src: Source, opts: DownloadStoryOpts) {
   const key = keyOf(story);
   const title = story.title;
-  setJob(key, { key, title, done: 0, total: story.chapters || 1 });
+  const run = startRun(key);
+  run.progress({ title, done: 0, total: story.chapters || 1 });
   let total = story.chapters || 1;
   let done = 0;
   try {
@@ -112,30 +142,33 @@ async function downloadWhole(story: AnyStory, src: Source, opts: DownloadStoryOp
     const info: StoryInfo = await src.downloadAll!(
       splitKey(key).remoteId,
       async (c) => {
-        if (!downloadsStore.get()[key]) throw cancelled();
+        if (!run.active()) throw cancelled();
         const html = renderChapter(c);
         if (html) await chapterStore.put(key, c.number, html, c.remoteId);
         done++;
-        setJob(key, { key, title, done, total });
+        run.progress({ title, done, total });
       },
       {
         quiet: opts.quiet,
         priority: opts.priority,
         knownVersion,
         onInfo: async (i) => {
+          if (!run.active()) throw cancelled();
           total = i.chapters || 1;
           upsertStory(i, { inLibrary: true });
           // Chapters that moved take their saved text and progress along before new text lands.
           await applyChapterIds(key, chapterIdsOf(i));
-          setJob(key, { key, title, done, total });
+          run.progress({ title, done, total });
         },
       },
     );
+    const downloadedChapters = await chapterStore.list(key);
+    if (!run.active()) throw cancelled();
     const upToDate = knownVersion != null && info.version === knownVersion;
     upsertStory(info, {
       downloaded: true,
       inLibrary: true,
-      downloadedChapters: await chapterStore.list(key),
+      downloadedChapters,
       ...(info.version && !upToDate ? { downloadedVersion: info.version } : {}),
     });
     if (!opts.quiet) toast(upToDate ? `“${title}” is already up to date` : `Downloaded “${title}”`, 'success');
@@ -143,11 +176,12 @@ async function downloadWhole(story: AnyStory, src: Source, opts: DownloadStoryOp
     patchStory(key, { downloadedChapters: await chapterStore.list(key) });
     if (!opts.quiet && (e as Error).name !== 'AbortError') toast(`Download stopped: ${errorMessage(e)}`, 'error');
   } finally {
-    setJob(key, null);
+    run.end();
   }
 }
 
 export function cancelDownload(key: StoryKey) {
+  runs.delete(key);
   setJob(key, null);
 }
 

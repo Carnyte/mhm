@@ -97,3 +97,10 @@ what seems like the very beginning of the chapter."
   → 844×390 (same words, page 12/110) → 390×844 page 10/85 again, same first words; a quick rotate
   and turn lands on the next page. WebKit itself isn't available here: phone check needed.
 
+### follow-up: places lost before a chapter loads (reliability pass, 2026-12-21)
+- [x] EP-7 Leaving the reader while a chapter was still loading, or after it failed (no connection),
+      saved the place 0 over the real one; leaving while the *next* chapter was opening saved the last
+      chapter's 100% on it, so an unread chapter counted as read. Now `placed` (`src/app/read/[id].tsx`)
+      says which chapter `progressRef` belongs to, and only that chapter is saved on the way out.
+- Lesson: a ref that outlives a chapter change must say which chapter it's about before it's stored.
+- Tests: `tests/reader-place.test.tsx` (3 of 4 fail before).

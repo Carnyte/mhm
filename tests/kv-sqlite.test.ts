@@ -63,6 +63,14 @@ describe('kv on SQLite', () => {
     expect(kv.prefixSync('story')).toEqual([{ key: 'ffn:2' }, 'no']);
   });
 
+  it('skips a row whose value can’t be read and keeps the others', async () => {
+    const { kv } = loadKv();
+    await kv.set('story:ffn:1', { key: 'ffn:1' });
+    await kv.set('story:ffn:3', { key: 'ffn:3' });
+    mockDb.runSync("INSERT INTO kv (key, value) VALUES ('story:ffn:2', '{\"key\":')");
+    expect(kv.entriesSync('story:').map(([k]) => k)).toEqual(['story:ffn:1', 'story:ffn:3']);
+  });
+
   it('a new database starts at the current schema', () => {
     const { kv, migrationStatus } = loadKv();
     expect(migrationStatus()).toMatchObject({ ok: true, version: 2, migrated: true });

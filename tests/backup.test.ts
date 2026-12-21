@@ -164,3 +164,32 @@ describe('imported stories and backups', () => {
     expect(st.collections[0].storyKeys).toEqual(['ao3:88', 'local:abc']);
   });
 });
+
+describe('restoring over a library that is already in use', () => {
+  const work = (extra: Record<string, unknown>) => ({ key: 'ao3:5', source: 'ao3', remoteId: '5', title: 'Work', summary: '', genres: [], chapters: 20, words: 10, stats: {}, complete: false, inLibrary: true, addedAt: 1, ...extra });
+  const file = (extra: Record<string, unknown>) => ({ app: 'ficshelf', version: 2, exportedAt: 1, stories: [work(extra)], bookmarks: [], collections: [], authors: [], drafts: [] });
+
+  it('takes the reading place from whichever was read last', () => {
+    const lib = loadLibrary([['story:ao3:5', work({ lastReadAt: 100, lastChapter: 1, lastProgress: 0.1, chapterProgress: { 1: 0.1, 2: 0.3 }, readChapters: [] })]]);
+    lib.importBackup(file({ lastReadAt: 900, lastChapter: 12, lastProgress: 0.5, chapterProgress: { 1: 1, 12: 0.5 }, readChapters: [1] }));
+    expect(lib.libraryStore.get().stories['ao3:5']).toMatchObject({ lastReadAt: 900, lastChapter: 12, lastProgress: 0.5, chapterProgress: { 1: 1, 2: 0.3, 12: 0.5 }, readChapters: [1] });
+  });
+
+  it('an older backup never moves the place back, but fills in chapters it knows', () => {
+    const lib = loadLibrary([['story:ao3:5', work({ lastReadAt: 900, lastChapter: 12, lastProgress: 0.5, chapterProgress: { 12: 0.5 } })]]);
+    lib.importBackup(file({ lastReadAt: 100, lastChapter: 3, lastProgress: 0.2, chapterProgress: { 3: 0.2, 12: 0.1 } }));
+    expect(lib.libraryStore.get().stories['ao3:5']).toMatchObject({ lastReadAt: 900, lastChapter: 12, lastProgress: 0.5, chapterProgress: { 3: 0.2, 12: 0.5 } });
+  });
+
+  it('keeps a place in a chapter this phone hasn’t heard of yet', () => {
+    const lib = loadLibrary([['story:ao3:5', work({ chapters: 2, chapterIds: ['a', 'b'], lastReadAt: 1 })]]);
+    lib.importBackup(file({ chapters: 4, chapterIds: ['a', 'b', 'c', 'd'], lastReadAt: 900, lastChapter: 4, lastProgress: 0.5, chapterProgress: { 4: 0.5 }, readChapters: [1, 2, 3] }));
+    expect(lib.libraryStore.get().stories['ao3:5']).toMatchObject({ lastChapter: 4, lastProgress: 0.5, chapterProgress: { 4: 0.5 }, readChapters: [1, 2, 3] });
+  });
+
+  it('follows chapters the site renumbered since the backup was made', () => {
+    const lib = loadLibrary([['story:ao3:5', work({ chapters: 3, chapterIds: ['b', 'c', 'd'], lastReadAt: 1 })]]);
+    lib.importBackup(file({ chapters: 3, chapterIds: ['a', 'b', 'c'], lastReadAt: 900, lastChapter: 3, lastProgress: 0.5, chapterProgress: { 3: 0.5 }, readChapters: [1, 2] }));
+    expect(lib.libraryStore.get().stories['ao3:5']).toMatchObject({ chapterIds: ['b', 'c', 'd'], lastChapter: 2, lastProgress: 0.5, chapterProgress: { 2: 0.5 }, readChapters: [1] });
+  });
+});

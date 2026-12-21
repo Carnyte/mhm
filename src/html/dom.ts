@@ -10,6 +10,7 @@ import { render } from 'dom-serializer';
 import { cloneNode, Element, isTag, isText, type AnyNode, type ParentNode } from 'domhandler';
 import { removeElement, textContent } from 'domutils';
 import { parseDocument } from 'htmlparser2';
+import { limitDepth } from './depth';
 
 export class El {
   constructor(public node: AnyNode) {}
@@ -88,7 +89,7 @@ export function normalizeSelects(html: string): string {
 }
 
 export function parseHtml(html: string): El {
-  return new El(parseDocument(normalizeSelects(html), { decodeEntities: true, lowerCaseAttributeNames: true }));
+  return new El(limitDepth(parseDocument(normalizeSelects(html), { decodeEntities: true, lowerCaseAttributeNames: true })));
 }
 
 const ENTITIES: Record<string, string> = {
@@ -115,7 +116,8 @@ export function decodeEntities(s: string): string {
   return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, code: string) => {
     if (code[0] === '#') {
       const n = code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
-      return Number.isFinite(n) ? String.fromCodePoint(n) : m;
+      // Past the last character there is (a typo on the page): left as written.
+      return n <= 0x10ffff ? String.fromCodePoint(n) : m;
     }
     return ENTITIES[code.toLowerCase()] ?? m;
   });

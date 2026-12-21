@@ -41,7 +41,7 @@ size_at_base: "188 TS/TSX files in src/; 63 test files"
 checks_at_base:
   tsc: clean
   jest: "74 suites, 1304 passed + 1 todo (P-UI1 + EPUB reading follow-up)"
-  import_corpus: "303 passed + 1 todo"
+  import_corpus: "305 passed"
   lint: "clean, check-keys: ok"
   expo_export_ios: "bundles; entry-*.hbc about 5.3 MB (P-UI1 adds the reader's embedded Literata)"
   expo_doctor: "21/21"

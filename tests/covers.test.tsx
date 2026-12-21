@@ -73,6 +73,20 @@ describe('Cover', () => {
     expect(texts()).toEqual(['AO3', 'The Glass Orchard', 'WREN HOLLIS', 'NEW']);
   });
 
+  it('draws the band under the longest title, never through it', () => {
+    act(() => updateSettings({ look: 'kindle' }));
+    for (const title of ['A B C D E', 'The Ninth Gate of Winter', 'A Lantern for the Drowned at Dawn']) {
+      render(<Cover title={title} author="Ines Varga" storyKey="ao3:5" width={104} height={156} />);
+      const band = tree.root.findAll((n) => n.props.testID === 'cover-band' && typeof n.type === 'string')[0];
+      const top = [band.props.style].flat().find((s: { top?: number }) => s.top != null).top as number;
+      // Five lines (the most a title gets), centred on the cover.
+      const line = Math.round(coverTitleSize(title, 104) * 1.08);
+      expect(top).toBeGreaterThan(156 / 2 + (5 * line) / 2);
+      act(() => tree.unmount());
+    }
+    render(<Cover title="Salt Road" author="Ines Varga" storyKey="ao3:5" width={104} height={156} />);
+  });
+
   it('keeps a real cover image', () => {
     act(() => updateSettings({ look: 'kindle' }));
     render(<Cover path="c.jpg" title="The Glass Orchard" storyKey="ffn:5" width={104} height={156} />);

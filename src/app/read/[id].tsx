@@ -136,6 +136,8 @@ export default function ReaderScreen() {
   const [findQuery, setFindQuery] = useState('');
   const [findInfo, setFindInfo] = useState({ count: 0, index: 0 });
   const progressRef = useRef(0);
+  /** The chapter progressRef is a place in; null while a chapter is still loading (or failed to). */
+  const placed = useRef<number | null>(null);
   // Audiobook player state for this story (it can keep playing after the reader closes).
   const listen = usePlayer((p) => ({
     here: !!key && p.story?.key === key && p.status !== 'idle',
@@ -206,6 +208,7 @@ export default function ReaderScreen() {
         setRes({ key: loadKey, data: d });
         const p = resumeProgress(key, chapter, keepEnd);
         progressRef.current = p;
+        placed.current = chapter;
         recordReading(d.story, chapter, p);
         // Prefetch the next chapter so it opens instantly (and is available offline).
         if (chapter < d.story.chapters) prefetchChapter(key, chapter + 1);
@@ -219,11 +222,13 @@ export default function ReaderScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadKey]);
 
-  // Save progress when leaving.
+  // Save progress when leaving. A chapter that never got as far as the page has no place to save:
+  // what the library remembers of it stays (and it isn't marked read with the last one's).
   useEffect(() => {
     return () => {
       const s = key ? libraryStore.get().stories[key] : undefined;
-      if (s) recordReading(s, chapter, progressRef.current);
+      if (s && placed.current === chapter) recordReading(s, chapter, progressRef.current);
+      placed.current = null;
     };
   }, [key, chapter]);
 

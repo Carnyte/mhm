@@ -101,6 +101,15 @@ function open(): SQLiteDatabase {
 
 const like = (prefix: string) => prefix.replace(/[%_\\]/g, '\\$&') + '%';
 
+/** One stored row, or nothing when its value is damaged: one bad row never hides the others. */
+function readRow<T>(key: string, value: string): [string, T][] {
+  try {
+    return [[key, JSON.parse(value) as T]];
+  } catch {
+    return [];
+  }
+}
+
 export const kv = {
   /** False after a failed migration: every write is skipped so the old data stays as it was. */
   get writable(): boolean {
@@ -114,11 +123,11 @@ export const kv = {
   prefixSync<T>(prefix: string): T[] {
     return kv.entriesSync<T>(prefix).map(([, v]) => v);
   },
-  /** [key, value] pairs whose key starts with `prefix`, in key order. */
+  /** [key, value] pairs whose key starts with `prefix`, in key order (a row that can't be read is left out). */
   entriesSync<T>(prefix: string): [string, T][] {
     return open()
       .getAllSync<{ key: string; value: string }>('SELECT key, value FROM kv WHERE key LIKE ? ESCAPE ? ORDER BY key', like(prefix), '\\')
-      .map((r) => [r.key, JSON.parse(r.value) as T]);
+      .flatMap((r) => readRow<T>(r.key, r.value));
   },
   async set(key: string, value: unknown): Promise<void> {
     if (!kv.writable) return;

@@ -6,18 +6,34 @@ export interface Store<T> {
   get(): T;
   set(next: T | ((prev: T) => T)): void;
   subscribe(fn: () => void): () => void;
+  /** Runs `fn`; however many times it sets the store, subscribers hear about it once, at the end. */
+  batch(fn: () => void): void;
 }
 
 export function createStore<T>(initial: T): Store<T> {
   let state = initial;
   const listeners = new Set<() => void>();
+  let batching = 0;
+  let changed = false;
   return {
     get: () => state,
     set(next) {
       const value = typeof next === 'function' ? (next as (p: T) => T)(state) : next;
       if (Object.is(value, state)) return;
       state = value;
-      listeners.forEach((l) => l());
+      if (batching) changed = true;
+      else listeners.forEach((l) => l());
+    },
+    batch(fn) {
+      batching++;
+      try {
+        fn();
+      } finally {
+        if (!--batching && changed) {
+          changed = false;
+          listeners.forEach((l) => l());
+        }
+      }
     },
     subscribe(fn) {
       listeners.add(fn);
