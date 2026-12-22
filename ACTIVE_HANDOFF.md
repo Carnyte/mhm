@@ -4,12 +4,12 @@
 > Rewrite this file at every wrap-up (`AGENT_ROOT.md`, Session Wrap-Up Protocol).
 
 **Updated**: 2026-12-22 · **Branch**: `claude/ficshelf-fanfiction-app` (repo root = the app)
-**Last code commit**: `b7baaa3` clipping by scrolling (**not on the phone yet**, T1, no prebuild). Before it, all
-2026-12-22: `f978d3f` pictures and creators' styles (on the phone), `4b33bf5` EPUB
+**Last code commit**: `b7baaa3` clipping by scrolling (on the phone). Before it, all
+2026-12-22: `f978d3f` pictures and creators' styles, `4b33bf5` EPUB
 export, `e99452d` search across sites, `d8fd2dc` AO3 replies, `9e447d4` rest of P6.
 
 ## State
-- **On the phone since 2026-12-22**: a Release build at `f978d3f`, installed over the old copy from the
+- **On the phone since 2026-12-22**: a Release build at `b7baaa3`, installed over the old copy from the
   user's Mac through Remote Control (opens and keeps running; nothing in it tried by the user yet).
   The free profile was made 2026-12-21 and lasts 7 days: reinstall by about 2026-12-28. Nothing half-done.
 - **Clipping m.webnovel.com stopped after chapter 1** (user, 2026-12-22): `b7baaa3` reads on by scrolling where
@@ -61,8 +61,7 @@ export, `e99452d` search across sites, `d8fd2dc` AO3 replies, `9e447d4` rest of 
   2026-10-27).
 
 ## Next immediate task
-**First**: install `b7baaa3` (ask before installing on the phone from here) and have the user clip the WebNovel
-story again (story ⋯ → Clip new chapters in the background, or the browser's ⋯). If it still stops: open the
+**First** (installed 2026-12-22): have the user clip the WebNovel story again (story ⋯ → Clip new chapters in the background, or the browser's ⋯). If it still stops: open the
 chapter in FicShelf's browser → ⋯ → **What Clip sees**, paste the report. It says which Next controls there
 are, and what scrolling brought. Paid chapters are meant to stop it.
 0. Ask the user to check, with the same install: open a story, go back while it's still loading (or in
