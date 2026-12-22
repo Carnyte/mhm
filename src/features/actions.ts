@@ -14,6 +14,7 @@ import { setFandomHidden } from '../state/settings';
 import * as player from '../audio/player';
 import { afterAdultGate, type GatedStory } from './adultGate';
 import { downloadStory, removeDownload } from './downloads';
+import { canExport, exportStory } from './exportStory';
 
 export function openStory(key: StoryKey) {
   router.push({ pathname: '/story/[id]', params: { id: key } });
@@ -133,11 +134,17 @@ function linkActions(story: AnyStory): SheetAction[] {
   ];
 }
 
+/** Stories on this device as a file. The sheet closes before the share sheet opens. */
+function exportActions(key: StoryKey): SheetAction[] {
+  return canExport(libraryStore.get().stories[key]) ? [{ label: 'Export as EPUB', icon: 'exit-outline', onPress: () => setTimeout(() => exportStory(key), 350) }] : [];
+}
+
 /** The story page's ⋯ menu: sharing and library entries, then the site's own. */
 export function storyPageMenu(story: StoryInfo): SheetAction[] {
   const key = story.key;
   return [
     ...linkActions(story),
+    ...exportActions(key),
     { label: 'Add to collection…', icon: 'albums-outline', onPress: () => showActions(collectionActions(story), 'Collections') },
     { label: 'Mark all chapters read', icon: 'checkmark-done-outline', onPress: () => markAllRead(key, true) },
     { label: 'Mark all unread', icon: 'refresh-outline', onPress: () => markAllRead(key, false) },
@@ -201,7 +208,7 @@ export function storyMenuActions(story: AnyStory): SheetAction[] {
   const authorRoute = author && ui.authorRoute(author);
   if (author && authorRoute) actions.push({ label: `More by ${author.name}`, icon: 'person-outline', onPress: () => router.push(authorRoute) });
   if (!owned) actions.push(...hideFandomActions(story));
-  actions.push(...linkActions(story));
+  actions.push(...linkActions(story), ...exportActions(key));
   return actions;
 }
 

@@ -83,7 +83,7 @@ every open question with its default. The user's next install is T2 (prebuild) b
 | OQ-3 | Order of work | — | **Answered 2026-10-08**: AO3 first, reading before login, import before Wattpad. **Updated 2026-10-21**: P-CLIP next, before Wattpad. **Updated 2026-10-27**: P-CLIP2 (automatic clipping) is the top priority; nothing Wattpad until the user says clipping is perfect |
 | OQ-4 | Tab bar order | Keep Browse / Search / Library / Updates / Account; cross-source Continue reading on Browse | Default in effect |
 | OQ-5 | AO3 adult content | Ask before Mature / Explicit / Not Rated, "Always show" in Settings | Built (`src/features/adultGate.ts`) |
-| OQ-6 | EPUB export of downloaded site stories? | Only imported files; AO3 → AO3's own EPUB | Open; only if P-IMPORT-X is requested |
+| OQ-6 | EPUB export of downloaded site stories? | Only imported files; AO3 → AO3's own EPUB | **Yes, answered 2026-12-22** |
 | OQ-7 | Wattpad story deleted / unpublished | Mark "No longer on Wattpad"; ask once about deleting offline text; keep progress | For P4 |
 | OQ-8 | Import defaults | Keep originals on; ask to link AO3 / FFN files; full backup: imported text always, site downloads off | Built except the full backup; clips never keep the original page |
 | OQ-9 | Getting links from Safari | Shortcut + bookmarklet; share extension only on request | Help page not built (CLIP-16) |

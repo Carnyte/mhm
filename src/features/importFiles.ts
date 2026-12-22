@@ -189,6 +189,23 @@ export async function chapterImages(key: StoryKey, html: string): Promise<Record
   return out;
 }
 
+async function pictureFile(key: StoryKey, name: string | undefined): Promise<{ bytes: Uint8Array; mime: string } | undefined> {
+  const mime = name && MIME[name.slice(name.lastIndexOf('.') + 1).toLowerCase()];
+  if (!name || !mime) return undefined;
+  try {
+    const f = new File(storyDir(key), ...name.split('/'));
+    return f.exists ? { bytes: await f.bytes(), mime } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** An imported story's picture `ficshelf-img:<n>`, as a file's bytes (for an export). */
+export const importedPicture = (key: StoryKey, n: number) => pictureFile(key, libraryStore.get().stories[key]?.local?.images?.[String(n)]);
+
+/** An imported story's cover. */
+export const importedCover = (s: { key: StoryKey; local?: LocalOrigin }) => pictureFile(s.key, s.local?.cover);
+
 const PREVIEW_DIR = 'import-preview';
 
 /**
@@ -285,6 +302,7 @@ export async function sweepImports(now = Date.now()) {
   sweepDir(new Directory(Paths.document, 'Inbox'), now);
   sweepDir(new Directory(Paths.cache, 'DocumentPicker'), now);
   sweepDir(new Directory(Paths.cache, PREVIEW_DIR), now);
+  sweepDir(new Directory(Paths.cache, 'exports'), now); // EPUBs already handed to the share sheet
   const stories = libraryStore.get().stories;
   const owned = (key: StoryKey) => writing.has(key) || !!stories[key]?.local || (key.startsWith('local:') && !!stories[key]);
   try {

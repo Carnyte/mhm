@@ -168,7 +168,12 @@ native_rebuild: EPUB export and FicHub no; .ficshelf Open-in yes; share extensio
 Imported (and clipped) stories exist only on the phone and are not in backups; no export.
 
 ### scope
-- [ ] IMPX-1 EPUB export (no prebuild): `src/import/exportEpub.ts` `writeEpub(story, chapters, images): Uint8Array`,
+- [x] IMPX-1 (2026-12-22; built as `writeEpub(story, count, chapter(i), {picture, onChapter})` with its
+      own zip writer `src/import/zipWrite.ts`, so a long book pauses between chapters; feature
+      `src/features/exportStory.ts`, "Export as EPUB" in the story menus; also for downloaded AO3 and
+      FanFiction.net stories, the user's choice 2026-12-22. EPUBCheck 5.3.0: 0 errors, 0 warnings on a
+      deliberately messy book: jar + `mvn dependency:copy-dependencies`, `java -cp 'lib/*'
+      com.adobe.epubcheck.tool.Checker x.epub`, outside the repo) EPUB export (no prebuild): `src/import/exportEpub.ts` `writeEpub(story, chapters, images): Uint8Array`,
       EPUB 3 via fflate `zipSync`: `mimetype` stored first and **uncompressed** (`level: 0`,
       `application/epub+zip`); `META-INF/container.xml` → `OEBPS/content.opf` with `dc:identifier`
       (`urn:uuid:`), `dc:title`, `dc:creator`, `dc:language`, `dcterms:modified`, `dc:source` (story URL
@@ -217,7 +222,7 @@ In scope above.
 FicHub opt-in, one request at a time, contact UA; backups never include cookies or session data.
 
 ### tests
-- [ ] IMPX-T1 `tests/export-epub.test.ts`: export → `parseImport` round trip (titles, words, images equal).
+- [x] IMPX-T1 `tests/export-epub.test.ts`: export → `parseImport` round trip (titles, words, images equal).
 - [ ] IMPX-T2 `tests/backup-zip.test.ts`: round trip; hostile zip (zip-slip, zip bomb) refused; v1 / v2 JSON still accepted.
 - [ ] IMPX-T3 FicHub fake transport: one request at a time, 429 honoured, opt-in respected.
 
@@ -233,7 +238,7 @@ App ID budget on a free account; FicHub API instability; backup size.
 ### open_questions
 | id | question | default |
 |---|---|---|
-| OQ-6 | EPUB export of downloaded site stories? | Only imported files; for AO3 link to AO3's own EPUB |
+| OQ-6 | EPUB export of downloaded site stories? | Yes (user, 2026-12-22) |
 | OQ-8 | Import defaults | Built: keep originals on, ask to link AO3 / FFN files. Full backup: imported text always, site downloads off (not built) |
 | OQ-9 | Links from Safari | Shortcut + bookmarklet (CLIP-16); share extension only on request |
 | OQ-10 | FicHub and clipping for other sites | Clip approved (P-CLIP); FicHub opt-in, only if asked |

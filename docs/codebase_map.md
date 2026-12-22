@@ -57,6 +57,8 @@
 
 **`src/db/`**: `kv.ts` (SQLite; `docs/database_schema.md` §5.6), `kv.web.ts` (localStorage stand-in, chapters under `ficshelf:ch:<StoryKey>:<n>`), `migrations/index.ts` (`SyncDb`, `MigrationEnv`, `MigrationResult`, `SCHEMA_SQL`, `SCHEMA_VERSION = 2`, `schemaVersion`, `runMigrations`), `migrations/v2.ts` (pure idempotent transforms: `normalizeStory`, `normalizeLocal`, `mergeStory`, `normalizeAuthor`, `mergeAuthor`, `bookmarksV2`, `collectionsV2`, `positionsV2`, `searchesV2`, `pinsV2`, `settingsV2`, `moveLegacy`, `migrateV2`, `drainLegacy`, `MigrationError`).
 
+**EPUB export**: `src/import/exportEpub.ts` (`writeEpub`, `chapterBody`), `src/import/zipWrite.ts` (`ZipWriter`), `src/features/exportStory.ts`.
+
 **Search across sites (POL-1)**: `src/components/AllSearch.tsx`; `Source.search` on FanFiction.net and AO3; `hidesFandom` in `settings.ts`; `searchScope` may be `'all'`.
 
 **AO3 account (P6)**: `src/sources/ao3/account.ts` (requests: `leaveKudos`, `subscribeWork`, `unsubscribeWork`, `bookmarkWork`, `markForLater`, `fetchComments`, `postComment`, `fetchMyList`, `fetchAccountLibrary`; `Ao3SaysError`, `Ao3UnsureError`, `Ao3BusyError`), `actions.ts` (the buttons: login, toasts, library flags), `mine.ts` (what this session saw of the user's own state, memory only), `parsers/mine.ts` (flash answers, lists, own state on a work page), `parsers/comments.ts`; `src/sources/changes.ts` (`siteChanges`: buttons may read differently); `src/features/accountSync.ts` (`syncSiteLibrary`); screens `src/app/comments/[key].tsx`, `src/app/ao3/bookmark/[id].tsx`, `src/app/ao3/mine/[list].tsx`; `src/components/CommentCompose.tsx`.

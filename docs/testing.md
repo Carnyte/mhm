@@ -29,6 +29,7 @@ Nothing native can be verified in the container: say what still needs a device t
 ---
 
 ### 8.2 Test files (51) and counts at `5cc19e8`
+Added with EPUB export (83 files, 1408 tests): export-epub 12 (round trip through the importer, layout, well-formed XML with `helpers/xml.ts`, old HTML to XHTML, missing chapters).
 Added with the all-sites search (82 files, 1396 tests): all-search.tsx 5 (one request per site, on submit only; sections, failures, hidden fandoms).
 Added with replies (81 files, 1391 tests): ao3-social-screens +1 (answering in the app), new chapters from the user's lists.
 Added in the rest of P6 (81 files, 1390 tests): ao3-account 23 (every AO3 form: fields, fresh token first, one POST, AO3's words, unsure answers; list and comment parsers; the sync), ao3-social-screens.tsx 8 (comment sheet keeps the text, visitor fields, reply route, button labels, bookmark form, lists), covers +1 (band on small covers); synthetic `subscriptions.html`, `bookmarks_user.html`, `readings.html`, `comments.html` shaped from otwarchive's views.
