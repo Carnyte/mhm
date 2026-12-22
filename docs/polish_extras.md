@@ -20,7 +20,7 @@ approved_by_user: none; each item needs the user's interest before building
 Quality-of-life items from the design that the user hasn't asked for yet.
 
 ### scope
-- [ ] POL-1 "All" federated search (`src/app/(tabs)/search.tsx`): one request per enabled source,
+- [x] POL-1 (2026-12-22, `src/components/AllSearch.tsx`; also the library's own matches; the default until a site is picked) "All" federated search (`src/app/(tabs)/search.tsx`): one request per enabled source,
       **only on submit**, a section per source, no paging until asked.
 - [ ] POL-2 "Find on another site": search other sources by title + author; on confirmation move
       reading progress, mapping chapters by title then number (reuse `mapChaptersByTitle` from

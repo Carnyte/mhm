@@ -124,7 +124,8 @@ export interface AppSettings {
   onboarded?: boolean;
   /** The site whose Browse home / search form is showing (when more than one is on). */
   browseSource?: SourceId;
-  searchScope?: SourceId;
+  /** Search: one site, or every site at once. */
+  searchScope?: SourceId | 'all';
   /** The newest "What's new" sheet the user has seen (see WHATS_NEW_VERSION). */
   whatsNewSeen?: number;
   /** Format of these settings; see migrateSettings. */
@@ -256,6 +257,12 @@ export function hiddenFandomsOf(source: SourceId, st: AppSettings = settingsStor
 /** Whether a work names a hidden fandom, by its exact name (AO3's fandom tags; a crossover names several). */
 export function hasHiddenFandom(fandoms: readonly string[] | undefined, hidden: readonly string[]): boolean {
   return !!hidden.length && !!fandoms?.some((f) => hidden.includes(f));
+}
+
+/** Whether a story from a site's lists is hidden by its fandom, by that site's own rule. */
+export function hidesFandom(source: SourceId, s: { fandom?: string; fandoms?: string[] }, hidden: readonly string[]): boolean {
+  // FanFiction.net names a story's fandoms in one line ("Harry Potter & Naruto").
+  return source === 'ffn' ? !!s.fandom && hidden.some((f) => s.fandom!.includes(f)) : hasHiddenFandom(s.fandoms, hidden);
 }
 
 /** Hides (or shows again) a fandom in one site's lists and search. */

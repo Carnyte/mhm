@@ -1,11 +1,12 @@
 // Search: one box for searching or pasting a link, then the chosen site's search. FanFiction.net:
 // stories, writers, forums, communities, with match / type / sort options, live facets, fandom
 // exclusion and recent searches (as before). AO3: its work search form; results open on the AO3
-// works screen. A pasted link opens in the app when its site is on; a bare number asks which site.
+// works screen. All: the library and every site together (AllSearch). A pasted link opens in the app when its site is on; a bare number asks which site.
 
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Ao3SearchForm } from '../../components/ao3/Ao3SearchForm';
+import { AllSearch } from '../../components/AllSearch';
 import { pickSource, SourceChips, useSourcesWith } from '../../components/SourceChips';
 import { useMemo, useState } from 'react';
 import { FlatList, Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -32,6 +33,8 @@ type Item =
   | { kind: 'writer'; data: SearchResults['writers'][number] }
   | { kind: 'group'; data: SearchResults['groups'][number] };
 
+const NONE: string[] = [];
+
 export default function SearchScreen() {
   const c = useTheme();
   const [text, setText] = useState('');
@@ -41,13 +44,20 @@ export default function SearchScreen() {
   const [notice, setNotice] = useState<{ title: string; message?: string }>();
   const sources = useSourcesWith('search');
   const savedScope = useSettings((s) => s.searchScope);
-  const scope = pickSource(savedScope, sources);
+  // Every site at once, unless one was picked (or only one is on).
+  const scope = sources.length > 1 && (savedScope ?? 'all') === 'all' ? 'all' : pickSource(savedScope === 'all' ? undefined : savedScope, sources);
+  const [allText, setAllText] = useState<string>();
   const [ao3, setAo3] = useState<Ao3Search>({});
   // Each site's own recent searches.
-  const recents = useLibrary((s) => s.searches.filter((r) => r.source === scope));
+  const recents = useLibrary((s) => {
+    if (scope !== 'all') return s.searches.filter((r) => r.source === scope);
+    // Searches for stories, once each whichever site they were on.
+    const seen = new Set<string>();
+    return s.searches.filter((r) => (r.type === 'story' || r.type === 'works') && !seen.has(r.keywords) && !!seen.add(r.keywords));
+  });
   // FanFiction.net's hidden fandoms filter its results; the chips below show the chosen site's own.
   const excluded = useSettings((s) => s.excludedFandoms);
-  const hidden = useSettings((s) => hiddenFandomsOf(scope, s));
+  const hidden = useSettings((s) => (scope === 'all' ? NONE : hiddenFandomsOf(scope, s)));
 
   /** AO3's search, with the box as its any-field query. */
   const runAo3 = (keywords: string, fields: Ao3Search = ao3) => {
@@ -61,9 +71,9 @@ export default function SearchScreen() {
     router.push({ pathname: '/ao3/works', params: { q: JSON.stringify(q) } });
   };
 
-  const run = (keywords: string, t: SearchType = type, extra: Partial<SearchParams> = {}) => {
+  const run = (keywords: string, t: SearchType = type, extra: Partial<SearchParams> = {}, where: typeof scope = scope) => {
     const k = keywords.trim();
-    if (!k && scope === 'ao3') return runAo3(k);
+    if (!k && where === 'ao3') return runAo3(k);
     if (!k) return;
     setNotice(undefined);
     // A bare number names a story on either site.
@@ -98,8 +108,14 @@ export default function SearchScreen() {
       openLinkHit(link);
       return;
     }
-    if (scope === 'ao3') return runAo3(k);
+    if (where === 'ao3') return runAo3(k);
     Keyboard.dismiss();
+    if (where === 'all') {
+      if (sources.includes('ao3')) addRecentSearch('ao3', k, 'works');
+      if (sources.includes('ffn')) addRecentSearch('ffn', k, 'story');
+      setAllText(k);
+      return;
+    }
     addRecentSearch('ffn', k, t);
     setParams({ keywords: k, type: t, ...extra });
   };
@@ -136,7 +152,7 @@ export default function SearchScreen() {
       <View style={{ padding: 12, gap: 10 }}>
         <Input
           icon="search"
-          placeholder={scope === 'ao3' ? 'Search AO3 works… or paste a link' : 'Search stories, writers… or paste a link'}
+          placeholder={scope === 'all' ? 'Search every site… or paste a link' : scope === 'ao3' ? 'Search AO3 works… or paste a link' : 'Search stories, writers… or paste a link'}
           value={text}
           onChangeText={(t) => {
             setText(t);
@@ -149,13 +165,14 @@ export default function SearchScreen() {
           onClear={() => {
             setText('');
             setParams(null);
+            setAllText(undefined);
             setNotice(undefined);
           }}
         />
         {sources.length > 1 && (
           <View style={{ marginHorizontal: -12 }}>
             <SourceChips
-              sources={sources}
+              sources={['all' as const, ...sources]}
               value={scope}
               onChange={(id) => {
                 updateSettings({ searchScope: id });
@@ -182,7 +199,20 @@ export default function SearchScreen() {
         )}
       </View>
 
-      {!params || scope !== 'ffn' ? (
+      {scope === 'all' && allText ? (
+        <AllSearch
+          key={allText}
+          keywords={allText}
+          sources={sources}
+          // The site's own search, with its filters and pages; coming back finds these results again.
+          onMore={(id) => {
+            if (id === 'ao3') return runAo3(allText, {});
+            updateSettings({ searchScope: id });
+            setType('story');
+            run(allText, 'story', {}, id);
+          }}
+        />
+      ) : !params || scope !== 'ffn' ? (
         <ScrollView contentContainerStyle={{ padding: 12 }} keyboardShouldPersistTaps="handled">
           {!!notice && (
             <View style={{ marginBottom: 14 }}>
@@ -195,7 +225,7 @@ export default function SearchScreen() {
                 <T size={13} weight="600" muted>
                   RECENT SEARCHES
                 </T>
-                <T size={13} style={{ color: c.accent }} onPress={() => clearRecentSearches(scope)}>
+                <T size={13} style={{ color: c.accent }} onPress={() => clearRecentSearches(scope === 'all' ? undefined : scope)}>
                   Clear
                 </T>
               </View>
@@ -205,6 +235,7 @@ export default function SearchScreen() {
                   onPress={() => {
                     setText(r.keywords);
                     if (scope === 'ao3') return runAo3(r.keywords, {});
+                    if (scope === 'all') return run(r.keywords);
                     setType(r.type as SearchType);
                     run(r.keywords, r.type as SearchType);
                   }}
@@ -214,9 +245,11 @@ export default function SearchScreen() {
                   <T size={15} style={{ flex: 1 }} numberOfLines={1}>
                     {r.keywords}
                   </T>
-                  <T faint size={12}>
-                    {r.type}
-                  </T>
+                  {scope !== 'all' && (
+                    <T faint size={12}>
+                      {r.type}
+                    </T>
+                  )}
                 </Pressable>
               ))}
             </>
@@ -231,7 +264,9 @@ export default function SearchScreen() {
                 Tips
               </T>
               <T muted size={13} style={{ marginTop: 4, lineHeight: 19 }}>
-                Use double quotes to search a phrase. Paste a fanfiction.net link or a story ID to open it directly. After searching, refine by category, rating, language, genre, status and length.
+                {scope === 'all'
+                  ? 'Searches your library, FanFiction.net and AO3 together. For filters, writers or communities, pick one site above. Paste a link or a story ID to open it directly.'
+                  : 'Use double quotes to search a phrase. Paste a fanfiction.net link or a story ID to open it directly. After searching, refine by category, rating, language, genre, status and length.'}
               </T>
             </View>
           )}
@@ -241,7 +276,7 @@ export default function SearchScreen() {
                 HIDDEN FANDOMS
               </T>
               {hidden.map((e) => (
-                <Chip key={e} label={e} onRemove={() => setFandomHidden(scope, e, false)} />
+                <Chip key={e} label={e} onRemove={() => scope !== 'all' && setFandomHidden(scope, e, false)} />
               ))}
             </View>
           )}

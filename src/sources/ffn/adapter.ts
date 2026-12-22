@@ -3,11 +3,11 @@
 // (reviews, PMs, forums, communities, beta readers, Just In) aren't part of the contract; their
 // screens keep importing src/ffn/api.
 
-import { getStory } from '../../ffn/api';
+import { getStory, search } from '../../ffn/api';
 import { absolute, parseLink, toPath } from '../../ffn/urls';
 import { settingsStore } from '../../state/settings';
 import type { FetchOpts, LinkHit, Source } from '../types';
-import { ffnChapter, ffnInfo, ffnStoryUrl } from './map';
+import { ffnChapter, ffnInfo, ffnMeta, ffnStoryUrl } from './map';
 
 export const FFN_BASE_URL = 'https://www.fanfiction.net/';
 
@@ -74,4 +74,9 @@ export const ffnSource: Source = {
   getStory: async (remoteId, o) => ffnInfo(await getStory(Number(remoteId), 1, bridgeOpts(o))),
   // Every chapter page carries the story's metadata too, so reading refreshes it for free.
   getChapter: async (remoteId, ch, o) => ffnChapter(await getStory(Number(remoteId), ch.number, bridgeOpts(o)), ch.number),
+  // Stories only; writers, forums and communities are the search screen's own.
+  search: async (q, page) => {
+    const r = await search({ keywords: q.text, type: 'story', page });
+    return { items: r.stories.map(ffnMeta), lastPage: r.page.lastPage, total: r.page.totalLabel };
+  },
 };

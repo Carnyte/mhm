@@ -23,9 +23,10 @@ export function pickSource(saved: SourceId | undefined, available: SourceId[]): 
   return saved && available.includes(saved) ? saved : (available[0] ?? 'ffn');
 }
 
-const LABELS: Record<SourceId, string> = { ffn: 'FanFiction.net', ao3: 'AO3', wp: 'Wattpad', local: 'Files' };
+const LABELS: Record<SourceId | 'all', string> = { all: 'All', ffn: 'FanFiction.net', ao3: 'AO3', wp: 'Wattpad', local: 'Files' };
 
-export function SourceChips({ sources, value, onChange }: { sources: SourceId[]; value: SourceId; onChange: (s: SourceId) => void }) {
+/** `T` is SourceId, or SourceId | 'all' where every site can be picked at once (Search). */
+export function SourceChips<T extends SourceId | 'all'>({ sources, value, onChange }: { sources: T[]; value: T; onChange: (s: T) => void }) {
   const c = useTheme();
   if (sources.length < 2) return null;
   if (c.look === 'kindle') {
@@ -40,7 +41,7 @@ export function SourceChips({ sources, value, onChange }: { sources: SourceId[];
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} style={{ flexGrow: 0 }}>
       {sources.map((id) => {
         const active = id === value;
-        const color = c.source[id];
+        const color = id === 'all' ? c.accent : c.source[id as SourceId];
         return (
           <Pressable
             key={id}
