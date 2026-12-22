@@ -1,18 +1,31 @@
 // AO3's slots on the shared screens (see src/sources/ui.ts): its stats (words, chapters n/?,
 // kudos, hits, bookmarks, comments, dates), tag groups, warnings line, rating badge, series, and
-// "Open on AO3" in the menus. Kudos, comments and subscribing need an AO3 login and come later.
+// "Open on AO3" in the menus; kudos, Subscribe, comments, bookmarks and Marked for Later (actions.ts).
 
 import { router } from 'expo-router';
 import { Linking } from 'react-native';
-import type { SheetAction } from '../../components/Sheet';
-import { statsOf, type AnyStory } from '../../state/library';
+import { showActions, type SheetAction } from '../../components/Sheet';
+import { keyOf, libraryStore, statsOf, type AnyStory } from '../../state/library';
 import { formatDate, formatFull, formatNumber, readingTime } from '../../utils/format';
 import type { StoryInfo, Tag } from '../types';
 import type { SourceUi } from '../ui';
+import { giveKudos, hasKudos, isSubscribed, openBookmarkForm, openComments, saveForLater, toggleSubscription } from './actions';
 import { NO_WARNING, isAdultRating, ratingShort } from './constants';
-import { splitAuthorId, workUrl } from './urls';
+import { getAo3Session } from './session';
+import { AO3_ORIGIN, splitAuthorId, workUrl } from './urls';
 
 const openOnAo3 = (url: string): SheetAction => ({ label: 'Open on AO3', icon: 'globe-outline', onPress: () => Linking.openURL(url).catch(() => {}) });
+
+const bookmark = (s: AnyStory): SheetAction => ({ label: 'Bookmark on AO3…', icon: 'bookmarks-outline', onPress: () => openBookmarkForm(s) });
+const later = (s: AnyStory): SheetAction => ({ label: 'Mark for later on AO3', icon: 'time-outline', onPress: () => saveForLater(s) });
+const subscription = (s: AnyStory): SheetAction => ({
+  label: isSubscribed(s) ? 'Unsubscribe on AO3' : 'Subscribe on AO3',
+  icon: isSubscribed(s) ? 'notifications-off-outline' : 'notifications-outline',
+  onPress: () => toggleSubscription(s),
+});
+
+/** Comments are per chapter: the story page opens those of the chapter being read. */
+const currentChapter = (s: AnyStory) => Math.min(s.chapters || 1, libraryStore.get().stories[keyOf(s)]?.lastChapter ?? 1);
 
 const tagsOf = (s: { tags?: Tag[] }, kind: Tag['kind']) => (s.tags ?? []).filter((t) => t.kind === kind).map((t) => t.label);
 
@@ -37,7 +50,7 @@ export const ao3Ui: SourceUi = {
     { label: 'Kudos', value: formatFull(s.stats.kudos ?? 0) },
     { label: 'Hits', value: formatFull(s.stats.hits ?? 0) },
     { label: 'Bookmarks', value: formatFull(s.stats.bookmarks ?? 0) },
-    { label: 'Comments', value: formatFull(s.stats.comments ?? 0) },
+    { label: 'Comments', value: formatFull(s.stats.comments ?? 0), onPress: () => openComments(s, currentChapter(s)) },
     { label: s.complete ? 'Completed' : 'Updated', value: s.updated ? formatDate(s.updated) : '—' },
     { label: 'Published', value: s.published ? formatDate(s.published) : '—' },
   ],
@@ -80,7 +93,14 @@ export const ao3Ui: SourceUi = {
   seriesRoute: (series) => ({ pathname: '/ao3/series/[id]', params: { id: series.id, title: series.title } }),
 
   storyActions: (s: StoryInfo) => ({
+    endorse: { label: hasKudos(s) ? 'Kudos left' : 'Kudos', icon: hasKudos(s) ? 'heart' : 'heart-outline', onPress: () => giveKudos(s) },
+    follow: isSubscribed(s)
+      ? { label: 'Subscribed', icon: 'notifications', onPress: () => showActions([subscription(s)], 'Subscribed', 'AO3 emails you about new chapters, and FicShelf checks for them.') }
+      : { label: 'Subscribe', icon: 'notifications-outline', onPress: () => toggleSubscription(s) },
+    discuss: { label: 'Comments', icon: 'chatbubble-ellipses-outline', onPress: () => openComments(s, currentChapter(s)) },
     menu: [
+      bookmark(s),
+      later(s),
       openOnAo3(workUrl(s.remoteId)),
       ...(s.series ?? []).map(
         (x): SheetAction => ({
@@ -94,15 +114,29 @@ export const ao3Ui: SourceUi = {
 
   chapterActions: (s, chapter) => {
     const ch = s.chapterList.find((c) => c.number === chapter);
-    return [openOnAo3(workUrl(s.remoteId, ch?.remoteId))];
+    return [
+      { label: 'Comments on this chapter', icon: 'chatbubbles-outline', onPress: () => openComments(s, chapter, { cid: ch?.remoteId }) },
+      openOnAo3(workUrl(s.remoteId, ch?.remoteId)),
+    ];
   },
 
   readerActions: (s, chapter, ctx) => {
     const id = ctx.content?.remoteId ?? s.chapterList.find((c) => c.number === chapter)?.remoteId;
-    return { menu: [openOnAo3(workUrl(s.remoteId, id))], end: [] };
+    return {
+      menu: [
+        { label: 'Leave kudos', icon: 'heart-outline', onPress: () => giveKudos(s) },
+        { label: 'Comments', icon: 'chatbubbles-outline', onPress: () => openComments(s, chapter, { cid: id }) },
+        subscription(s),
+        openOnAo3(workUrl(s.remoteId, id)),
+      ],
+      end: [
+        { id: 'kudos', label: '♥ Kudos', onPress: () => giveKudos(s) },
+        { id: 'comment', label: 'Comment', onPress: () => openComments(s, chapter, { cid: id, compose: true }) },
+      ],
+    };
   },
 
-  cardActions: () => [],
+  cardActions: (s) => (getAo3Session().loggedIn ? [subscription(s), later(s)] : []),
 
   // 'user/pseud'; Anonymous (no id) and orphan_account have no page worth opening.
   authorRoute: (a) => {
@@ -114,6 +148,11 @@ export const ao3Ui: SourceUi = {
 
   // AO3 pages the app has no screen for open in Safari.
   webRoute: () => null,
+
+  signedInRoute: (url) =>
+    getAo3Session().loggedIn && url.startsWith(`${AO3_ORIGIN}/`)
+      ? { pathname: '/signin/[source]', params: { source: 'ao3', mode: 'browse', path: url.slice(AO3_ORIGIN.length), title: 'AO3' } }
+      : null,
 
   fandomRoute: (s) => {
     const fandom = tagsOf(s, 'fandom')[0] ?? s.fandoms?.[0];

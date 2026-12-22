@@ -217,6 +217,57 @@ export type LinkHit =
   /** A page of that site the app has no screen for. */
   | { source: SourceId; kind: 'web'; url: string };
 
+/** One comment under a chapter. Threads come flat, in reading order: `depth` 1 answers the last depth 0. */
+export interface CommentItem {
+  id: string;
+  depth: number;
+  name: string;
+  author?: AuthorRef;
+  guest?: boolean;
+  /** Unix seconds. */
+  at?: number;
+  /** Plain text, paragraphs separated by blank lines. */
+  text: string;
+  /** The comment's own page on the site. */
+  url: string;
+  /** Deleted or hidden: `text` is the site's line about it. */
+  removed?: boolean;
+  /** Not a comment: "4 more comments in this thread", at `url`. */
+  more?: boolean;
+}
+
+/** Where a new comment goes, as the comments page's own form says. */
+export interface CommentForm {
+  path: string;
+  pseudId?: string;
+  /** Posting as a visitor, with a name and an email address. */
+  asGuest: boolean;
+}
+
+export interface CommentPage {
+  items: CommentItem[];
+  lastPage: number;
+  /** Missing when the reader can't comment here; `closed` then says why, in the site's words. */
+  form?: CommentForm;
+  closed?: string;
+}
+
+export interface NewComment {
+  text: string;
+  /** Visitors only. */
+  name?: string;
+  email?: string;
+}
+
+export interface SourceComments {
+  /** The site's limit for one comment, in characters. */
+  maxLength: number;
+  /** One page of a chapter's comments. */
+  list(remoteId: string, chapter: Pick<ChapterInfo, 'number' | 'remoteId'>, page: number, o?: FetchOpts): Promise<CommentPage>;
+  /** Posts once, on a tap; resolves with what the site said. */
+  post(form: CommentForm, c: NewComment, o?: FetchOpts): Promise<string>;
+}
+
 export interface SourceCaps {
   browse: boolean;
   search: boolean;
@@ -235,7 +286,15 @@ export interface SourceSession {
   subscribe(fn: () => void): () => void;
   signInRoute: RouteHref;
   logout(): Promise<void>;
-  syncLibrary?(): Promise<{ followed: StoryMeta[]; favorited: StoryMeta[] }>;
+  /**
+   * The account's followed and favourite stories (`known`: the library's record of a story, for
+   * sites whose lists carry only titles). A list that stopped at the page limit isn't
+   * `complete`: stories missing from it may still be on the account.
+   */
+  syncLibrary?(
+    known: (remoteId: string) => LibraryStory | undefined,
+    o?: FetchOpts,
+  ): Promise<Record<'followed' | 'favorited', { stories: (StoryMeta | LibraryStory)[]; complete: boolean }>>;
 }
 
 export interface SearchQuery {
@@ -274,4 +333,5 @@ export interface Source {
   checkUpdates?(stories: LibraryStory[], o?: UpdateCheckOpts): Promise<UpdateResult[]>;
   search?(q: SearchQuery, page: number, o?: FetchOpts): Promise<{ items: StoryMeta[]; lastPage: number; total?: string }>;
   session?: SourceSession;
+  comments?: SourceComments;
 }

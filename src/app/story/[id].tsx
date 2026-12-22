@@ -22,6 +22,7 @@ import { cancelDownload, downloadStory, removeDownload, useDownloadJob } from '.
 import { useQuery } from '../../hooks/useQuery';
 import { keyFromParam, toKey } from '../../sources/keys';
 import { infoFromLibrary } from '../../sources/meta';
+import { siteChanges } from '../../sources/changes';
 import { sourceOf } from '../../sources/registry';
 import type { AuthorRef, StoryInfo } from '../../sources/types';
 import { uiOf } from '../../sources/ui';
@@ -50,6 +51,7 @@ export default function StoryScreen() {
   // A bare number (old links) means FanFiction.net.
   const key = keyFromParam(idParam);
   const lib = useLibraryStory(key);
+  useStore(siteChanges); // kudos left or a subscription changed: the site's buttons read differently
   const q = useQuery(key ? `story:${key}` : null, () => fetchStory(key!), { staleMs: 10 * 60_000 });
   const job = useDownloadJob(key);
   // A background clipping job adding to this story ("Clip the whole story").

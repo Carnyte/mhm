@@ -15,10 +15,12 @@ import { afterAdultGate } from '../../features/adultGate';
 import type { ClipJob } from '../../features/clipJobs';
 import { cancelDownload, downloadStory, removeDownload } from '../../features/downloads';
 import { SOURCE_NAMES, toKey, type StoryKey } from '../../sources/keys';
+import { siteChanges } from '../../sources/changes';
 import { sourceOf } from '../../sources/registry';
 import type { AuthorRef, StoryInfo } from '../../sources/types';
 import { uiOf } from '../../sources/ui';
 import { markChapterRead, newChapterCount, readingSpot, type LibraryStory } from '../../state/library';
+import { useStore } from '../../state/store';
 import { useTheme } from '../../theme';
 import { formatDate, formatNumber, relativeTime } from '../../utils/format';
 import { Cover } from '../Cover';
@@ -61,6 +63,8 @@ export function KindleStoryPage({
   const [contents, setContents] = useState(false);
   const [bigCover, setBigCover] = useState(false);
 
+  // Kudos left or a subscription changed: the buttons read differently.
+  useStore(siteChanges);
   const ui = uiOf(key);
   const slots = ui.storyActions(story);
   const src = sourceOf(key);

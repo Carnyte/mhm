@@ -22,7 +22,8 @@ import { parseAutocomplete, parseMedia, parseMediumFandoms, type Ao3Fandom, type
 import { parseNavigate, type Ao3Navigate } from './parsers/navigate';
 import { parseSeries, type Ao3Series } from './parsers/series';
 import { parseWorkPage, type Ao3WorkPage } from './parsers/work';
-import { noteAo3Page } from './session';
+import { noteMine } from './mine';
+import { noteAo3Page, subscribeAo3Session } from './session';
 import {
   AO3_ORIGIN,
   autocompleteUrl,
@@ -173,6 +174,8 @@ function remember(url: string, page: Ao3WorkPage) {
 export function forgetRecentPages() {
   recent.clear();
 }
+// Pages look different to a visitor, and to another user.
+subscribeAo3Session(forgetRecentPages);
 
 /** A work page (chapter 1 of a multi-chapter work, or the given chapter), or the full work. */
 export async function fetchWorkPage(id: string, opts: Ao3RequestOpts & { chapterId?: string; full?: boolean; fresh?: boolean } = {}): Promise<Ao3WorkPage> {
@@ -189,6 +192,7 @@ export async function fetchWorkPage(id: string, opts: Ao3RequestOpts & { chapter
   switch (page.kind) {
     case 'work':
       if (!page.meta.id) page.meta.id = id;
+      noteMine(id, page.account);
       remember(url, page);
       // The first chapter's page is also what /works/ID shows: remember it under both.
       if (!opts.chapterId && !opts.full && page.chapters[0]?.id) remember(workPageUrl(id, page.chapters[0].id), page);

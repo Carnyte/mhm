@@ -51,7 +51,7 @@
 - ✅ Updates (batched id searches, `/navigate`, 25 s background budget, oldest first, alerts only for new chapters, quiet refresh on edits, remap of reordered / deleted chapters, stop on 429 / challenge / timeout, per-site last-check time, no background re-downloads while logged in).
 - ✅ Politeness per `docs/sources_common.md` §6.1 / §6.3. 🧪 AO3 has never been reported on the device.
 - ✅ AO3 login on AO3's own page (More → AO3 account), restricted works once logged in, logout of native requests and the WebView, the user's AO3 pages logged in (P6, 🧪 not yet on the device).
-- ⏳ Kudos, comments, subscriptions, AO3 bookmarks, Marked for Later, library sync: rest of P6. ⏳ Work-skin toggle, offline images: P8.
+- ✅ Kudos (visitors too), Subscribe, bookmark form, Mark for later, comments (read, write), Marked for Later / bookmarks / history as cards, sync into Follows and Favorites (P6, 🧪 not yet on the device). ⏳ Work-skin toggle, offline images: P8.
 
 ---
 
@@ -76,7 +76,7 @@ Bugs found by review (`bf3f9f5` → `6c1015f` → `a315dbe`):
 ```yaml
 id: P6
 title: AO3 login and social
-status: in_progress (login built 2026-11-01, device check pending; social next)
+status: done (device check pending; login built 2026-11-01, social 2026-12-22)
 order: 3
 depends_on: [P3 (done)]
 native_rebuild: no
@@ -104,13 +104,13 @@ Restricted works show "Log in to AO3 to read this" with only **Open on AO3**
       redirect to `/users/login` or `/lost_cookie`, or no greeting, means logged out → prompt again.
       Built: `parseGreeting` (in `parsers/account.ts`) reads only the header before `#main`; a page
       without `#main` (JSON, the download host) says nothing; `syncLibrary()` comes with AO3L-5.
-- [ ] AO3L-3 `src/sources/ao3/account.ts`: `token()` (always fresh), `leaveKudos`, `postComment`,
+- [x] AO3L-3 (@H) `src/sources/ao3/account.ts`: `token()` (always fresh), `leaveKudos`, `postComment`,
       `subscribe`, `unsubscribe`, `bookmarkWork`, `markForLater`. Every POST: explicit tap only, fresh
       token, never retried, AO3's own message shown.
-- [ ] AO3L-4 `src/sources/ao3/parsers/account.ts`: greeting / username, subscriptions, bookmarks list
+- [x] AO3L-4 (@H) `src/sources/ao3/parsers/account.ts`: greeting / username, subscriptions, bookmarks list
       (reuse the blurb parser), readings (update-available and to-read flags), comment threads, the
       subscription id from the work page's subscribe form.
-- [ ] AO3L-5 Library sync, scoped to source `ao3` only (never touches FFN flags): subscriptions →
+- [x] AO3L-5 (@H; no list chip: Marked for Later is a screen, and "(Update available.)" is shown there, not yet an update signal) Library sync, scoped to source `ao3` only (never touches FFN flags): subscriptions →
       Follows; AO3 bookmarks → Favorites; Marked for Later → a list chip; history "(Update
       available.)" → an extra update signal.
 - [x] AO3L-6 (c40019d) Logged-in update checks: the id search includes restricted works; **background work
@@ -119,7 +119,7 @@ Restricted works show "Log in to AO3 to read this" with only **Open on AO3**
       mark the copy stale for the next user-visible open. Built: the existing guards now see the
       real session (no background auto-download while logged in; restricted works probed only
       while logged in); works seen locked in listings are fetched once logged in.
-- [ ] AO3L-7 UI: ~~restricted Empty state gets **Log in to AO3**~~ (done c40019d, retries by itself once logged in); story page heart = kudos (works as a
+- [x] AO3L-7 (@H) UI: ~~restricted Empty state gets **Log in to AO3**~~ (done c40019d, retries by itself once logged in); story page heart = kudos (works as a
       guest), bell = Subscribe; ⋯ **Bookmark on AO3…** (form sheet), **Mark for later**; reader end
       actions ♥ Kudos + Comment; `src/app/comments/[key].tsx` (generic) + `src/components/CommentCompose.tsx`;
       `src/app/account/[source].tsx` (FFN account sections move there, inline while FFN is the only
@@ -179,6 +179,26 @@ slots), `src/features/updates.ts`, `README.md`. Fixtures (synthetic):
   `RNCWebViewImpl.m`); **deletions don't sync** (matters for logout).
 - Hit counts (OQ-12, only if the user wants authors to see reads): one `POST /works/ID/hit_count.json` per work per day.
 
+### as built (checked against otwarchive's controllers and views, 2026-12-22)
+- **What AO3 answers**: kudos 201 (JS) or 422 `{error_message}`; subscriptions as JSON
+  `{item_id, item_success_message}` / `{errors}`; bookmarks, comments and mark-for-later as a redirect
+  with a flash line (`parseAnswer`: `div.flash.*notice|*error`, `#error li`; a refused form comes back
+  with status 200).
+- **`Referer` decides where AO3 answers.** A comment sent from the site's root goes back to the root,
+  which doesn't show the comment's flash → send the chapter's address. Mark-for-later goes back to the
+  root on purpose: the work isn't opened (and written into the history) just for the answer.
+- **Silence isn't yes.** No notice, or the connection lost after the POST → `Ao3UnsureError` ("Check on
+  AO3 before trying again"), never "try again". A lost token request can be retried: nothing was sent.
+- Mark-for-later says nothing when the user's history is off → the app says that.
+- `pseud_id` comes from the forms on a work page (`parseWorkAccount`); a bookmark the page already shows
+  isn't made twice. Own state per work lives in memory only (`mine.ts`), forgotten on login / logout.
+- Subscription lists have no chapter counts: works the library doesn't know are looked up 20 per id
+  search. A sync reads at most `SYNC_PAGES = 20` per list; a list cut short only adds flags; a page that
+  isn't the list is an error (an empty list would clear every flag).
+- History pages use another pager (pagy) than the rest (will_paginate): `lastPageOf` reads both.
+- Comments: replies sit in the `<li>` after the one they answer; a guest's name is bare text in the
+  heading. Reply isn't built (it opens AO3's page logged in, `signedInRoute`).
+
 ### policies
 Login only on AO3's own page (AO3's FAQ asks users not to give passwords to third-party apps);
 never store or log the password or token; every POST on an explicit tap, fresh token, never
@@ -186,9 +206,9 @@ retried; sync scoped to `ao3`; no background work-page fetches while logged in; 
 `isChallengeDoc` / `isChallengeResponse` for AO3 (every AO3 page loads Cloudflare's passive script).
 
 ### tests
-- [ ] AO3L-T1 Parsers for subscriptions, readings (flags), bookmarks, comments; ~~greeting gives the username~~ (done c40019d, `tests/ao3-session.test.ts`).
-- [ ] AO3L-T2 ~~Token fetched before every POST (spy order)~~ (logout: done c40019d); a 422 kudos message shown verbatim; a POST never retried.
-- [ ] AO3L-T3 Syncing AO3 doesn't change FFN `followed` / `favorited`, and the reverse.
+- [x] AO3L-T1 (@H, `tests/ao3-account.test.ts`) Parsers for subscriptions, readings (flags), bookmarks, comments; ~~greeting gives the username~~ (done c40019d, `tests/ao3-session.test.ts`).
+- [x] AO3L-T2 (@H) ~~Token fetched before every POST (spy order)~~ (logout: done c40019d); a 422 kudos message shown verbatim; a POST never retried.
+- [x] AO3L-T3 (@H) Syncing AO3 doesn't change FFN `followed` / `favorited`, and the reverse.
 - [x] AO3L-T4 (c40019d) Logged in, a background update run requests no `/works/\d+(/chapters/\d+)?` URL.
 - [x] AO3L-T5 (c40019d) Logout checks both stores (`tests/ao3-signin-screen.test.tsx`, mocked WebView).
 

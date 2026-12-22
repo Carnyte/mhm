@@ -37,7 +37,7 @@ import {
   fetchWorksList,
   isAo3Trouble,
 } from './api';
-import { logoutNative } from './account';
+import { fetchAccountLibrary, fetchComments, logoutNative, MAX_COMMENT, postComment } from './account';
 import { UPDATE_BATCH } from './constants';
 import { ao3Chapter, ao3Info, ao3Meta } from './map';
 import { parseDownload } from './parsers/download';
@@ -67,7 +67,7 @@ function learn(info: StoryInfo) {
   else restrictedIds.delete(info.remoteId);
 }
 
-function learnListing(items: StoryMeta[]) {
+function learnListing(items: Pick<StoryMeta, 'remoteId' | 'restricted'>[]) {
   for (const m of items) {
     if (m.restricted) restrictedIds.add(m.remoteId);
     else restrictedIds.delete(m.remoteId);
@@ -418,6 +418,12 @@ async function resolvePart(partId: string, o: FetchOpts = {}): Promise<LinkHit> 
   return { source: 'ao3', kind: 'story', id: m[1], chapterRemoteId: m[2] ?? partId, url: workUrl(m[1], m[2] ?? partId) };
 }
 
+/** The id of a work's chapter: learnt this session, else from the work page (none: a single-chapter work). */
+async function chapterIdOf(workId: string, number: number, o: FetchOpts = {}): Promise<string | undefined> {
+  const ids = chapterIds.get(workId) ?? (await getStory(workId, o)).chapterList.map((c) => c.remoteId);
+  return ids[number - 1];
+}
+
 export const ao3Source: Source = {
   id: 'ao3',
   name: 'AO3',
@@ -429,10 +435,10 @@ export const ao3Source: Source = {
     download: true,
     updates: true,
     login: true,
-    follow: false,
-    endorse: false,
-    discuss: 'none',
-    accountSync: false,
+    follow: true,
+    endorse: true,
+    discuss: 'write',
+    accountSync: true,
   },
   reader: { baseUrl: AO3_BASE_URL },
   stableText: true,
@@ -459,5 +465,15 @@ export const ao3Source: Source = {
     logout: async () => {
       await logoutNative();
     },
+    syncLibrary: async (known, o) => {
+      const got = await fetchAccountLibrary(known, o);
+      learnListing([...got.followed.stories, ...got.favorited.stories]);
+      return got;
+    },
+  },
+  comments: {
+    maxLength: MAX_COMMENT,
+    list: async (id, ch, page, o) => fetchComments(id, ch.remoteId ?? (await chapterIdOf(id, ch.number, o)), page, o),
+    post: postComment,
   },
 };

@@ -22,6 +22,7 @@ import {
   type LibrarySort,
 } from '../../features/libraryFilters';
 import { syncAccount } from '../../features/updates';
+import { useAo3Session } from '../../hooks/useAo3Session';
 import { newChapterCount, readingSpot, useLibrary, type LibraryStory } from '../../state/library';
 import { useSession } from '../../state/session';
 import { updateSettings, useSettings } from '../../state/settings';
@@ -75,6 +76,7 @@ export function KindleLibrary() {
   const collections = useLibrary((s) => s.collections);
   const lastSync = useLibrary((s) => s.lastSync);
   const account = useAccountSync();
+  const ao3 = useAo3Session();
 
   // Home's "See all" opens the Library on a filter (each time the link's filter changes).
   const request = `${params.filter ?? ''}@${params.at ?? ''}`;
@@ -98,6 +100,7 @@ export function KindleLibrary() {
         { label: 'Open a link', icon: 'link-outline', onPress: () => router.push('/open') },
         { label: 'Clipping in the background', icon: 'layers-outline', onPress: () => router.push('/clips') },
         { label: 'Sync with FanFiction.net', icon: 'sync-outline', onPress: account.sync },
+        ...(ao3.loggedIn ? [{ label: 'Sync with AO3', icon: 'sync-outline' as const, onPress: () => router.push({ pathname: '/account/[source]', params: { source: 'ao3' } }) }] : []),
         { label: 'Send links from Safari', icon: 'share-outline', onPress: () => router.push('/help/share') },
       ],
       'Add to your library',

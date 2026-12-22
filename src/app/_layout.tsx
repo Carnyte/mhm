@@ -165,6 +165,9 @@ export default function RootLayout() {
             <Stack.Screen name="ao3/fandoms/[medium]" options={{ title: 'Fandoms' }} />
             <Stack.Screen name="ao3/series/[id]" options={{ title: 'Series' }} />
             <Stack.Screen name="ao3/user/[name]" options={{ title: 'Creator' }} />
+            <Stack.Screen name="ao3/bookmark/[id]" options={{ title: 'Bookmark on AO3' }} />
+            <Stack.Screen name="ao3/mine/[list]" options={{ title: 'AO3' }} />
+            <Stack.Screen name="comments/[key]" options={{ title: 'Comments' }} />
           </Stack>
           <BridgeHost />
           <ClipHost />

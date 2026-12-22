@@ -76,6 +76,8 @@ export interface SourceUi {
   authorRoute(a: { id: number | string; name?: string }): RouteHref | null;
   /** The screen for a page of the site the app has no screen for, or null to open it in Safari. */
   webRoute(url: string): RouteHref | null;
+  /** A page of the site opened in the app with the user's login, or null when not logged in. */
+  signedInRoute?(url: string): RouteHref | null;
   /** Where tapping the fandom on the story page goes. */
   fandomRoute(s: StoryInfo): RouteHref | null;
   /** The story page's tag groups, under the summary (AO3). */

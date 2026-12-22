@@ -1,13 +1,17 @@
-// A site's account screen (More → AO3 account). AO3: who is logged in, Log in / Log out, and the
-// user's own AO3 pages (dashboard, subscriptions, bookmarks, history, Marked for Later, inbox),
-// which open signed in on AO3's site inside the app. FanFiction.net's account stays at
+// A site's account screen (More → AO3 account). AO3: who is logged in, Log in / Log out, the sync into
+// the library, the user's lists (bookmarks, history, Marked for Later) as story cards, and AO3's own
+// pages (dashboard, subscriptions, inbox), which open signed in on AO3's site inside the app. FanFiction.net's account stays at
 // /fanfiction-account.
 
 import { Redirect, router, Stack, useLocalSearchParams } from 'expo-router';
 import { Alert, ScrollView, View } from 'react-native';
 import { Cover } from '../../components/Cover';
+import { toast } from '../../components/Sheet';
 import { Button, Row, Section, T } from '../../components/ui';
+import { syncingStore, syncMessage, syncSiteLibrary } from '../../features/accountSync';
 import { useAo3Session } from '../../hooks/useAo3Session';
+import { showAo3Problem } from '../../sources/ao3/actions';
+import { useStore } from '../../state/store';
 import { useTheme } from '../../theme';
 
 const signin = (params: Record<string, string>) => router.push({ pathname: '/signin/[source]', params: { source: 'ao3', ...params } });
@@ -23,6 +27,16 @@ function Ao3Account() {
   const c = useTheme();
   const session = useAo3Session();
   const user = session.username;
+  const syncing = useStore(syncingStore) === 'ao3';
+  const sync = async () => {
+    try {
+      const r = await syncSiteLibrary('ao3');
+      if (r) toast(syncMessage(r), 'success');
+    } catch (e) {
+      showAo3Problem(e);
+    }
+  };
+  const mine = (list: string) => () => router.push({ pathname: '/ao3/mine/[list]', params: { list } });
 
   const logout = () =>
     Alert.alert('Log out of AO3?', 'FicShelf logs out of AO3 on this phone. Works only logged-in users can see won’t open until you log in again.', [
@@ -49,14 +63,21 @@ function Ao3Account() {
       </View>
 
       {session.loggedIn && user ? (
-        <Section title="On AO3" footer="These open AO3’s own pages, logged in. Tapping a work there opens it in FicShelf.">
-          <Row icon="home-outline" title="My dashboard" onPress={page(`/users/${user}`, 'Dashboard')} />
-          <Row icon="notifications-outline" title="Subscriptions" onPress={page(`/users/${user}/subscriptions`, 'Subscriptions')} />
-          <Row icon="bookmark-outline" title="Bookmarks" onPress={page(`/users/${user}/bookmarks`, 'Bookmarks')} />
-          <Row icon="time-outline" title="History" onPress={page(`/users/${user}/readings`, 'History')} />
-          <Row icon="flag-outline" title="Marked for Later" onPress={page(`/users/${user}/readings?show=to-read`, 'Marked for Later')} />
-          <Row icon="mail-outline" title="Inbox" onPress={page(`/users/${user}/inbox`, 'Inbox')} />
-        </Section>
+        <>
+          <Section title="Library" footer="Your work subscriptions become Follows and your bookmarks become Favorites. FanFiction.net stories aren’t touched, and nothing changes on AO3.">
+            <Row icon="sync-outline" title={syncing ? 'Syncing with AO3…' : 'Sync subscriptions and bookmarks'} onPress={syncing ? undefined : sync} />
+          </Section>
+          <Section title="Your lists">
+            <Row icon="flag-outline" title="Marked for Later" onPress={mine('later')} />
+            <Row icon="bookmark-outline" title="Bookmarks" onPress={mine('bookmarks')} />
+            <Row icon="time-outline" title="History" onPress={mine('history')} />
+          </Section>
+          <Section title="On AO3" footer="These open AO3’s own pages, logged in. Tapping a work there opens it in FicShelf.">
+            <Row icon="home-outline" title="My dashboard" onPress={page(`/users/${user}`, 'Dashboard')} />
+            <Row icon="notifications-outline" title="Subscriptions" onPress={page(`/users/${user}/subscriptions`, 'Subscriptions')} />
+            <Row icon="mail-outline" title="Inbox" onPress={page(`/users/${user}/inbox`, 'Inbox')} />
+          </Section>
+        </>
       ) : (
         <Section
           title="About AO3 accounts"

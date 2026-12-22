@@ -19,6 +19,7 @@ import {
   type Ao3SeriesRef,
   type Ao3WorkMeta,
 } from './common';
+import { parseWorkAccount, type Ao3WorkAccount } from './mine';
 
 /** One chapter's text and the author's words around it, already sanitized. */
 export interface Ao3Chapter {
@@ -61,6 +62,8 @@ export interface Ao3WorkPage {
   downloads: { html?: string; epub?: string; pdf?: string; azw3?: string; mobi?: string };
   /** AO3 shows the comment form to visitors who aren't logged in. */
   guestComments: boolean;
+  /** What the page shows a logged-in user about themselves (empty for visitors). */
+  account: Ao3WorkAccount;
 }
 
 export type Ao3Page = Ao3WorkPage | { kind: 'adult'; workId?: string } | { kind: 'login'; restricted: boolean } | { kind: 'unknown' };
@@ -231,5 +234,6 @@ export function parseWorkPage(html: string): Ao3Page {
     downloads: { html: htmlHref, epub: dl('epub'), pdf: dl('pdf'), azw3: dl('azw3'), mobi: dl('mobi') },
     guestComments:
       !!root.querySelector('form.new_comment input[name="comment[name]"]') || /All fields are required/.test(text(root.querySelector('form.new_comment'))),
+    account: parseWorkAccount(root),
   };
 }

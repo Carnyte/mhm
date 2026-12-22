@@ -277,23 +277,23 @@ describe('AO3 slots', () => {
     expect(ao3Ui.authorRoute({ id: 'orphan_account/orphan_account' })).toBeNull();
   });
 
-  it('put "Open on AO3" in the menus, and no kudos, comments or subscribe yet', () => {
+  it('offer kudos, Subscribe and comments, with bookmark, later and "Open on AO3" in the menus', () => {
     expect(storyPageMenu(ao3Work).map((a) => a.label)).toEqual([
       'Share',
       'Copy link',
       'Add to collection…',
       'Mark all chapters read',
       'Mark all unread',
+      'Bookmark on AO3…',
+      'Mark for later on AO3',
       'Open on AO3',
       'Series: A series',
     ]);
-    expect(readerMenu(ao3Work, 2, { bookmark: () => {} }).map((a) => a.label)).toEqual(['Bookmark this spot', 'Open on AO3', 'Share', 'Story details']);
+    expect(readerMenu(ao3Work, 2, { bookmark: () => {} }).map((a) => a.label)).toEqual(['Bookmark this spot', 'Leave kudos', 'Comments', 'Subscribe on AO3', 'Open on AO3', 'Share', 'Story details']);
     const slots = ao3Ui.storyActions(ao3Work);
-    expect(slots.endorse).toBeUndefined();
-    expect(slots.follow).toBeUndefined();
-    expect(slots.discuss).toBeUndefined();
-    expect(ao3Ui.readerActions(ao3Work, 2, {}).end).toEqual([]);
-    expect(ao3Ui.chapterActions(ao3Work, 2).map((a) => a.label)).toEqual(['Open on AO3']);
+    expect([slots.endorse?.label, slots.follow?.label, slots.discuss?.label]).toEqual(['Kudos', 'Subscribe', 'Comments']);
+    expect(ao3Ui.readerActions(ao3Work, 2, {}).end.map((a) => a.id)).toEqual(['kudos', 'comment']);
+    expect(ao3Ui.chapterActions(ao3Work, 2).map((a) => a.label)).toEqual(['Comments on this chapter', 'Open on AO3']);
   });
 });
 

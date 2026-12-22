@@ -519,9 +519,10 @@ export function clearHistory() {
 
 /**
  * Replaces the followed/favourited flags of one site's stories with what that site's account
- * has now. Other sites' stories are never touched.
+ * has now. Other sites' stories are never touched. With `complete: false` (the list was cut short)
+ * flags are only added: a story missing from it may still be on the account.
  */
-export function syncAccountList(source: SourceId, kind: 'followed' | 'favorited', stories: AnyStory[]) {
+export function syncAccountList(source: SourceId, kind: 'followed' | 'favorited', stories: AnyStory[], opts: { complete?: boolean } = {}) {
   const keys = new Set(stories.map(keyOf));
   // The screens hear about it once: a long list would otherwise redraw them story by story.
   libraryStore.batch(() => {
@@ -529,6 +530,7 @@ export function syncAccountList(source: SourceId, kind: 'followed' | 'favorited'
       const prev = libraryStore.get().stories[keyOf(s)];
       upsertStory(s, { [kind]: true, knownChapters: prev?.knownChapters ?? s.chapters });
     }
+    if (opts.complete === false) return;
     for (const s of Object.values(libraryStore.get().stories)) {
       if (s.source === source && s[kind] && !keys.has(s.key)) patchStory(s.key, { [kind]: false });
     }
