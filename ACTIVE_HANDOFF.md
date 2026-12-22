@@ -4,21 +4,21 @@
 > Rewrite this file at every wrap-up (`AGENT_ROOT.md`, Session Wrap-Up Protocol).
 
 **Updated**: 2026-12-22 · **Branch**: `claude/ficshelf-fanfiction-app` (repo root = the app)
-**Last code commit**: "Clip only the new chapter when the page still shows old ones". Everything is pushed;
-nothing is half-done. **It isn't on the phone yet** (JavaScript only: T1, no prebuild).
+**Last code commit**: `a2e4ef2` "Clip only the new chapter when the page still shows old ones". Everything is pushed;
+nothing is half-done.
 
 ## State
-- **On the phone**: a Release build at `b7baaa3` (2026-12-22), installed over the old copy; it opens and keeps
+- **On the phone**: a Release build at `a2e4ef2` (2026-12-22), installed over the old copy; it opens and keeps
   running. The free profile runs out about **2026-12-28**: the app then stops opening until it's reinstalled
   (library kept, as long as the app isn't deleted).
-- **Checks at the last code commit**: tsc clean · jest 86 suites, 1469 passed, no todo · import
+- **Checks at `a2e4ef2`**: tsc clean · jest 86 suites, 1469 passed, no todo · import
   corpus 305 · lint clean (`check-keys: ok`) · iOS export bundles (~5.5 MB hbc) · clip-check 55/55 ·
   expo-doctor 21/21 (last run 2026-10-27).
 - **Built 2026-12-21 / 22, none of it tried by the user yet** (tests, synthetic pages, headless Chromium):
 
 | What | Commit | Details |
 |---|---|---|
-| Clipping leaves out chapters the story has (not on the phone yet) | last code commit | `docs/clipping/README.md` §4c, end |
+| Clipping leaves out chapters the story has | `a2e4ef2` | `docs/clipping/README.md` §4c, end |
 | Clipping reads on by scrolling where a site has no Next | `b7baaa3` | `docs/clipping/README.md` §4c |
 | Pictures saved with AO3 downloads; creators' styles in the reader | `f978d3f` | `docs/polish_extras.md` POL-3, 4 |
 | Export as EPUB | `4b33bf5` | `docs/import.md` IMPX-1 |
@@ -33,8 +33,8 @@ nothing is half-done. **It isn't on the phone yet** (JavaScript only: T1, no pre
 ## Next immediate task: what the user reports from the phone
 1. **WebNovel** (m.webnovel.com). On the build of `b7baaa3` chapter 2 came out with chapter 1's text again (user,
    2026-12-22). Fixed for any reader that keeps old chapters on the page; reproduced on simulated readers only: the
-   site was never seen from the container (bot check, not to be worked around). Next: install (ask first), have them
-   remove the bad chapter (story ⋯ → Remove last chapter) and clip chapter 2 again. If it still repeats: open the
+   site was never seen from the container (bot check, not to be worked around). Installed 2026-12-22; they were asked to
+   remove the bad chapter (story ⋯ → Remove last chapter) and clip chapter 2 again: wait for that report. If it still repeats: open the
    chapter in FicShelf's browser → ⋯ → **What Clip sees** and paste the report. Locked chapters are meant to stop it.
 2. **AO3 login** (More → AO3 account → Log in): everything there but kudos and public comments depends on it.
    Watch for: the WebView's cookie not reaching native requests, a Cloudflare check on the login page, logged-in
@@ -52,7 +52,7 @@ nothing is half-done. **It isn't on the phone yet** (JavaScript only: T1, no pre
 
 ## Installing on their phone
 They ask for it to be done from here ("take access of mac.lan and install for me", "install on phone"); ask
-before each install unless they just asked. Steps that worked three times:
+before each install unless they just asked. Steps that worked four times:
 `list_computer_folders` → `request_computer_folder` (their Mac, "Desktop"; they approve) → in `~/ficshelf`:
 `git pull --autostash` (`app.json` holds their own bundle id: keep it) → `npm install` only if packages
 changed, prebuild only if native ones did (`git diff <build on the phone> HEAD -- package.json app.json
@@ -60,4 +60,4 @@ plugins`) → `xcodebuild … -configuration Release -destination "generic/platf
 -allowProvisioningUpdates build` in the background (about 2 minutes) → check `main.jsbundle` is new → `xcrun
 devicectl device install app` on the iPhone that already has FicShelf → launch it and look that it runs.
 "No profiles … were found": they sign in again under Xcode → Settings → Apple Accounts. Don't query the
-Mac's keychain. By hand instead: `docs/user_and_install.md` §2.4 (T1).
+Mac's keychain (no `security` command, not even to read the profile's end date: refused). By hand instead: `docs/user_and_install.md` §2.4 (T1).
