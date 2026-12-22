@@ -4,13 +4,17 @@
 > Rewrite this file at every wrap-up (`AGENT_ROOT.md`, Session Wrap-Up Protocol).
 
 **Updated**: 2026-12-22 · **Branch**: `claude/ficshelf-fanfiction-app` (repo root = the app)
-**Last code commit**: `f978d3f` pictures and creators' styles. Before it, all 2026-12-22: `4b33bf5` EPUB
+**Last code commit**: `b7baaa3` clipping by scrolling (**not on the phone yet**, T1, no prebuild). Before it, all
+2026-12-22: `f978d3f` pictures and creators' styles (on the phone), `4b33bf5` EPUB
 export, `e99452d` search across sites, `d8fd2dc` AO3 replies, `9e447d4` rest of P6.
 
 ## State
 - **On the phone since 2026-12-22**: a Release build at `f978d3f`, installed over the old copy from the
   user's Mac through Remote Control (opens and keeps running; nothing in it tried by the user yet).
   The free profile was made 2026-12-21 and lasts 7 days: reinstall by about 2026-12-28. Nothing half-done.
+- **Clipping m.webnovel.com stopped after chapter 1** (user, 2026-12-22): `b7baaa3` reads on by scrolling where
+  there's no Next (`docs/clipping/README.md` §4c). The site was never seen from here, so the cause is the
+  likely one, not a confirmed one.
 - **What the user chose to build** (2026-12-22, `docs/history.md`), all done, tests and headless
   Chromium only: replies to AO3 comments in the app and new chapters noticed in the AO3 lists
   (`docs/ao3.md`); Search → All (POL-1); Export as EPUB (IMPX-1, EPUBCheck clean); pictures saved with
@@ -52,12 +56,15 @@ export, `e99452d` search across sites, `d8fd2dc` AO3 replies, `9e447d4` rest of 
   Tests + a headless Chromium run; **not yet on the phone**. Same stored number, no migration.
 - Still awaiting the user's phone reports on P-UI1 (Kindle look), EPUB reading EP-1..3,
   P-CLIP3 (BG-A1..A5) and P-CLIP2 (AC-A1..A6).
-- Checks at `f978d3f`: tsc clean · jest **85 suites, 1433 passed**, no todo · import corpus 305 · lint clean
-  (`check-keys: ok`) · iOS export bundles (~5.5 MB hbc) · screenshots of the new screens (synthetic pages)
-  looked right · expo-doctor 21/21 (last run
-  2026-10-27) · clip-check 39/39 (last run at P-CLIP3, not affected).
+- Checks at `b7baaa3`: tsc clean · jest **85 suites, 1454 passed**, no todo · import corpus 305 · lint clean
+  (`check-keys: ok`) · iOS export bundles (~5.5 MB hbc) · clip-check **47/47** · expo-doctor 21/21 (last run
+  2026-10-27).
 
 ## Next immediate task
+**First**: install `b7baaa3` (ask before installing on the phone from here) and have the user clip the WebNovel
+story again (story ⋯ → Clip new chapters in the background, or the browser's ⋯). If it still stops: open the
+chapter in FicShelf's browser → ⋯ → **What Clip sees**, paste the report. It says which Next controls there
+are, and what scrolling brought. Paid chapters are meant to stop it.
 0. Ask the user to check, with the same install: open a story, go back while it's still loading (or in
    airplane mode), open it again → the same place; Cancel a FanFiction.net download → it stops. And page mode: rotate to landscape and
    back a few times (one page, same words, a swipe turns one page); leave a chapter mid-way
