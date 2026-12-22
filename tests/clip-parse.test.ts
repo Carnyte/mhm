@@ -129,6 +129,32 @@ describe('parseClip', () => {
   }, 60_000);
 });
 
+describe('text a page added while scrolling', () => {
+  const TITLE = 'Glass Orchard - Chapter 2: Rain';
+  const part = { story: 'Glass Orchard', pageTitle: TITLE, url: 'https://reader.example.com/n/7/2' };
+  const parse = (body: string, o: { title?: string; url?: string } = {}) => parseClip(page({ title: o.title ?? TITLE, body }), o.url ?? part.url, { title: o.title ?? TITLE, part });
+
+  it('is named by its own heading, whatever element it’s in, not by the page’s old title', async () => {
+    for (const head of ['<div class="tit">Chapter 3: The Fall</div>', '<h1>Chapter 3: The Fall</h1>', '<p>Chapter 3: The Fall</p>']) {
+      const b = await parse(`<div class="cha">${head}<div class="words">${paras(5)}</div></div>`);
+      expect([b.title, b.chapters.map((c) => c.title), b.continues]).toEqual(['Glass Orchard', ['Chapter 3: The Fall'], undefined]);
+    }
+    expect((await parse(`<div>3 The Fall</div>${paras(5)}`)).chapters[0].title).toBe('3 The Fall');
+  });
+
+  it('goes by the page’s title or address when those moved on', async () => {
+    const b = await parse(paras(5), { title: 'Glass Orchard - Chapter 3: The Fall' });
+    expect([b.chapters[0].title, b.continues]).toEqual(['Chapter 3: The Fall', undefined]);
+    expect((await parse(paras(5), { url: 'https://reader.example.com/n/7/3' })).continues).toBeUndefined();
+  });
+
+  it('otherwise goes on with the chapter before', async () => {
+    expect((await parse(`<div>${paras(5)}</div>`)).continues).toBe(true);
+    // Prose that opens with a number or the word "chapter" is no heading.
+    expect((await parse(`<p>12 men walked in and nobody said a word.</p>${paras(5)}`)).continues).toBe(true);
+  });
+});
+
 describe('clip titles', () => {
   it('takes the site’s name off either end', () => {
     expect(stripSiteName('Site - Story - Chapter 3', 'www.site.com')).toBe('Story - Chapter 3');

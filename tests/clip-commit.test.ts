@@ -17,7 +17,7 @@ jest.mock('../src/audio/player', () => ({ stop: jest.fn(), forgetListenPosition:
 import * as player from '../src/audio/player';
 import { IDLE, playerStore } from '../src/audio/state';
 import { onChapterRemap } from '../src/features/chapterIds';
-import { appendClip, clippedStories, commitClip, defaultClipTarget, findClippedPage, undoLastClip } from '../src/features/clips';
+import { appendClip, clippedStories, commitClip, defaultClipTarget, extendClip, findClippedPage, undoLastClip } from '../src/features/clips';
 import { commitImport } from '../src/features/imports';
 import { normalizeLocal } from '../src/db/migrations/v2';
 import type { StoryKey } from '../src/sources/keys';
@@ -113,6 +113,23 @@ describe('appendClip', () => {
     const file = await commitImport(clip('One', 'lorem ipsum'), { name: 'a.html', size: 1, contentHash: 'fnv:1' }, { mode: 'local', keepOriginal: false });
     await expect(appendClip(file, clip('Two', 'more'), PAGE2)).rejects.toThrow(/clipped/);
     await expect(appendClip('local:gone' as StoryKey, clip('Two', 'more'), PAGE2)).rejects.toThrow(/clipped/);
+  });
+});
+
+describe('extendClip', () => {
+  it('adds the rest of a chapter to the last one, and nothing else changes', async () => {
+    const key = await twoChapters();
+    recordReading(stories()[key], 2, 0.5);
+    const before = stories()[key];
+    await extendClip(key, clip('more', 'and the rest of it'));
+    expect(rows(key).map(([n, h]) => [n, h])).toEqual([
+      [1, '<p>lorem ipsum dolor sit amet</p>'],
+      [2, '<p>consectetur adipiscing elit sed</p>\n<p>and the rest of it</p>'],
+    ]);
+    const s = stories()[key];
+    expect(s).toMatchObject({ chapters: 2, chapterTitles: before.chapterTitles, words: before.words + 5, chapterProgress: { 2: 0.5 } });
+    expect(s.local!.clip).toEqual(before.local!.clip);
+    await expect(extendClip('local:gone' as StoryKey, clip('x', 'y'))).rejects.toThrow(/isn’t a clipped story/);
   });
 });
 

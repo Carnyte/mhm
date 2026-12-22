@@ -5,7 +5,7 @@
 // leaving the screen pause it; Stop ends it; a new story's first chapter and a page with several
 // chapters wait for the preview; readers that keep one address for every chapter work.
 
-import { AutoClip, dwellMs, MESSAGES, MIN_DWELL_MS, NEXT_WAIT_MS, summary, type AutoClipDeps, type AutoClipStatus, type AutoClipTarget, type Captured, type PageProbe } from '../src/features/autoClip';
+import { AutoClip, dwellMs, type ReadOn, MESSAGES, MIN_DWELL_MS, NEXT_WAIT_MS, summary, type AutoClipDeps, type AutoClipStatus, type AutoClipTarget, type Captured, type PageProbe } from '../src/features/autoClip';
 import { CLIP_PACES } from '../src/features/clipPace';
 import { ImportError, type ImportedBook } from '../src/import/types';
 import type { StoryKey } from '../src/sources/keys';
@@ -461,4 +461,115 @@ describe('readers that keep one address', () => {
 it('summary', () => {
   expect(summary({ saved: 1, count: 5, first: 7, last: 7, title: 'X' })).toBe('Saved 1 chapter (7) of “X”.');
   expect(summary({ saved: 0, count: 5, title: 'X' })).toBe('No chapters were saved.');
+});
+
+describe('a reader without a Next, which adds chapters as you scroll', () => {
+  type Added = { titles?: string[]; continues?: boolean; same?: boolean; url?: string; story?: string; lock?: string[] };
+  /** `adds`: what each scroll to the end brings; then nothing. */
+  function reader(adds: Added[], opts: Parameters<typeof site>[1] & { lastTitle?: string; next?: 'dead' | 'disabled' } = {}) {
+    const s = site([{ url: 'https://reads.example.com/novel/7/1', title: 'Glass Orchard - Chapter 1', last: opts.next !== 'dead', stuck: opts.next === 'dead' }], { background: true, count: 100, ...opts });
+    let at = -1;
+    const asked: unknown[] = [];
+    const extended: string[] = [];
+    const scrolls: number[] = [];
+    const page = s.deps.page;
+    const capture = page.capture;
+    const { press } = page;
+    if (opts.next === 'disabled') page.press = async () => ({ ...(await press()), disabled: true });
+    page.readOn = async (): Promise<ReadOn> => {
+      const a = adds[at + 1];
+      scrolls.push(s.deps.now());
+      const from = { url: page.state().url, title: 'T' };
+      if (!a) return { ...(await page.probe()), grown: false, same: false, from };
+      at++;
+      const p = await page.probe();
+      return { ...p, lock: a.lock ?? [], grown: true, same: a.same ?? false, from };
+    };
+    const probe = page.probe;
+    page.probe = async () => ({ ...(await probe()), lock: adds[at]?.lock ?? [] });
+    page.capture = async (part) => {
+      if (!part) return capture();
+      asked.push(part);
+      const a = adds[at];
+      const chapters = (a.titles ?? ['more']).map((title) => ({ title, html: `<p>${title} text ${at}</p>`, words: 40 }));
+      return { url: a.url ?? page.state().url, book: { kind: 'html', generator: 'clip', title: a.story ?? part.story, authors: [], words: 40 * chapters.length, chapters, images: [], warnings: [], ...(a.continues ? { continues: true } : {}) } };
+    };
+    s.deps.extend = async (_k, b) => void extended.push(b.chapters[0].html);
+    if (opts.lastTitle) s.setStory({ key: KEY, title: 'Glass Orchard', chapters: 3, lastUrl: opts.lastUrl ?? 'x', lastTitle: opts.lastTitle });
+    // The runner reads the story when it's made.
+    const run = new AutoClip(s.deps, { key: opts.key === null ? undefined : KEY, count: opts.count ?? 100, pace: 'normal', background: opts.background ?? true });
+    return { ...s, run, asked, extended, scrolls };
+  }
+  const go = async (r: { run: AutoClip }) => {
+    void r.run.start();
+    return settle(r.run);
+  };
+
+  it('reads on by scrolling, at the same pace, until nothing more comes', async () => {
+    const r = reader([{ titles: ['Chapter 2'] }, { titles: ['Chapter 3', 'Chapter 4'] }], { key: null });
+    const end = await go(r);
+    expect(r.saved.map((x) => x.title)).toEqual(['Chapter 1', 'Chapter 2', 'Chapter 3']);
+    expect(end).toMatchObject({ state: 'finished', saved: 4 });
+    expect((end as { message: string }).message).toContain(MESSAGES.last);
+    expect(r.asked[0]).toEqual({ story: 'Glass Orchard', pageTitle: 'T', url: 'https://reads.example.com/novel/7/1' });
+    for (let i = 1; i < r.scrolls.length; i++) expect(r.scrolls[i] - r.scrolls[i - 1]).toBeGreaterThanOrEqual(MIN_DWELL_MS);
+  });
+
+  it('puts a chapter that loads in pieces together', async () => {
+    const r = reader([{ continues: true, same: true }, { titles: ['Chapter 2'] }, { continues: true, same: true }], { key: null });
+    expect(await go(r)).toMatchObject({ state: 'finished', saved: 2 });
+    expect(r.extended).toHaveLength(2);
+  });
+
+  it('text somewhere else on the page (recommendations) is no chapter: the story ends there', async () => {
+    const r = reader([{ titles: ['Chapter 2'] }, { continues: true, same: false }, { titles: ['Chapter 3'] }], { key: null });
+    expect(await go(r)).toMatchObject({ state: 'finished', saved: 2 });
+    expect(r.extended).toEqual([]);
+  });
+
+  it('an endless feed in the same place stops too', async () => {
+    const r = reader(Array.from({ length: 200 }, () => ({ continues: true, same: true })), { key: null });
+    expect(await go(r)).toMatchObject({ state: 'finished', saved: 1 });
+    expect(r.extended.length).toBeLessThanOrEqual(60);
+  });
+
+  it('waits for the user when a chapter number is missing; Continue takes it', async () => {
+    const r = reader([{ titles: ['Chapter 2'] }, { titles: ['Chapter 5'] }], { key: null });
+    expect(await go(r)).toMatchObject({ state: 'paused', message: MESSAGES.gap, saved: 2 });
+    r.run.resume();
+    expect(await settle(r.run)).toMatchObject({ state: 'finished', saved: 3 });
+  });
+
+  it('opened again further up, it passes over what was saved', async () => {
+    const lastUrl = 'https://reads.example.com/novel/7/1';
+    const r = reader([{ titles: ['Chapter 2'] }, { titles: ['Chapter 3', 'Chapter 4'] }], { lastUrl, lastTitle: 'Chapter 3' });
+    expect(await go(r)).toMatchObject({ state: 'finished', saved: 1 });
+    expect(r.saved.map((x) => x.title)).toEqual(['Chapter 4']);
+  });
+
+  it('a Next that does nothing is no dead end', async () => {
+    const r = reader([{ titles: ['Chapter 2'] }, { titles: ['Chapter 3'] }], { key: null, next: 'dead' });
+    const end = await go(r);
+    expect(r.saved.map((x) => x.title)).toEqual(['Chapter 1', 'Chapter 2', 'Chapter 3']);
+    // Pressed again once scrolling brings nothing: still nothing, so the user hears of it.
+    expect(end).toMatchObject({ state: 'paused', message: MESSAGES.notLoaded });
+    expect(r.presses).toHaveLength(2);
+  });
+
+  it('a switched-off Next is the last chapter: nothing is scrolled for', async () => {
+    const r = reader([{ titles: ['Chapter 2'] }], { key: null, next: 'disabled' });
+    expect(await go(r)).toMatchObject({ state: 'finished', saved: 1 });
+    expect(r.scrolls).toEqual([]);
+  });
+
+  it('a locked chapter still waits for the user, unsaved', async () => {
+    const r = reader([{ titles: ['Chapter 2'] }, { titles: ['Chapter 3'], lock: ['Unlock (8 coins)'] }], { key: null });
+    expect(await go(r)).toMatchObject({ state: 'paused', message: MESSAGES.locked, saved: 2 });
+    expect(r.saved).toHaveLength(2);
+  });
+
+  it('another story on the same page ends the run', async () => {
+    const r = reader([{ titles: ['Prologue'], story: 'Iron Harbour' }], { key: null });
+    expect(await go(r)).toMatchObject({ state: 'finished', saved: 1 });
+  });
 });

@@ -58,3 +58,12 @@ it('says what failed', () => {
   expect(r).toContain('Clip says: The page doesn’t show any story text yet.');
   expect(r).toContain('Next finder: The page didn’t answer.');
 });
+
+it('says what scrolling to the end brought, without addresses or titles', () => {
+  const scroll = { type: 'ficshelf-next' as const, nonce: 'n', action: 'scroll' as const, url: 'https://e.com/SECRET-2', from: { url: 'https://e.com/SECRET-1', title: 'SECRET-TITLE' }, grown: true, same: false, words: 1450, screens: 12, box: true };
+  const r = clipReport({ host: 'reads.example.com', titleLength: 3, scroll });
+  expect(r).toContain('Scrolling to the end: 1,450 new words appeared, in a place of their own · 12 screens long · scrolls in a box of its own');
+  expect(r).toContain('Address: changed');
+  expect(r).not.toContain('SECRET');
+  expect(clipReport({ host: 'x', titleLength: 3, scroll: { ...scroll, grown: false } })).toContain('nothing new appeared');
+});

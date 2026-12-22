@@ -159,7 +159,8 @@ Checklist (in build order):
     chapters 1→2→3 on a "Next" button click without a URL change, then chapter 4 shows "Unlock this
     episode (5 coins)" → the run saves 3 and stops on the lock; a static multi-page site with
     `rel=next`; a Cloudflare-like interstitial stops the run.
-- [ ] AC-11 Perfect Clip (from device use; ask the user what they've hit, then fix in this order):
+- [ ] AC-11 Perfect Clip (from device use; ask the user what they've hit, then fix in this order; chapters
+  added while scrolling: done 2026-12-22, `docs/clipping/README.md` §4c):
   - CLIP-A1..A9 on the phone (never individually reported; the user said "it works perfectly now"
     on 2026-10-27 after the Xcode fix) and OQ-CLIP-9 (does a site login survive an app restart?);
   - scroll-loaded / lazy text: before capturing, scroll the page to the bottom in steps (waiting for

@@ -64,6 +64,8 @@ export interface ImportedBook {
   generator?: ImportGenerator;
   /** The file's own ids (EPUB dc:identifier: FanFicFare / FicHub / Calibre uids), for spotting re-imports. */
   identifiers?: string[];
+  /** A clip of text a page added: it goes on with the chapter before rather than starting one. */
+  continues?: boolean;
   /** Things the user may want to know (skipped images, a page holding one chapter of many…). */
   warnings: string[];
 }

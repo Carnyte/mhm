@@ -89,4 +89,27 @@ Built (2026-10-29):
 ### risks / open
 - WebKit may slow a page it thinks is off screen: the hidden browser is nearly transparent but on screen behind the app for that reason; confirm on the phone that a background job keeps pace (BG-A1).
 - A job waiting for the user holds up the queue until they deal with it or pause it.
-- Scroll-loaded text (pages that load more as you scroll) is still not clipped (next for "any website", with a report of a site that does it).
+- Lazy text inside the first chapter (it loads piece by piece as you scroll) is only complete when the
+  run reads on; one tap on Clip takes what has loaded.
+
+## 4c. Reading on by scrolling (user, 2026-12-22)
+User: "i tried clipping m.webnovel.com but it didn't work, sure it clipped the first chapter, but nothing
+afterwards." The site answers this container with a bot check (not to be worked around), so its page was
+**never seen here**; projects that read it name no Next control, and one says chapters load into one page
+as you scroll. The fix is for any such reader, not for the site:
+- `src/net/readOnScript.ts`: scrolls to the end a screen at a time (the page, or the text's own scroll
+  box), waits for ≥ 60 new words in one place outside comments, menus, footers and hidden parts, then
+  shows the start of them so the address and title follow. Posts counts only. Never clicks.
+- Which text was read: the capture notes the text nodes it copied (`window.__ficshelfRead`, weakly held,
+  nothing in the DOM; hidden ones not noted, so a chapter shown later isn't lost); the scroll counts them
+  as read; `clipScript(…, {fresh: true})` copies only what's new.
+- Runner (`AutoClip.readOn`, `addedStep`): tried when there's no Next (not when Next is disabled: last
+  chapter) or a Next that does nothing; from then on first. Same pace, locks and bot checks. New text
+  starts a chapter by its own heading (`leadHeading`, any element), or a new title or address; else it goes
+  on with the chapter before (`extendClip`) if it's in the same element, and is no chapter (the end)
+  if not. Numbers: saved before → passed over; a jump → `MESSAGES.gap`, waits.
+- Never: a site's data in scripts (WebNovel's `chapInfo` has the next id; projects use it, we don't).
+- "What Clip sees" now says what scrolling brought: **ask for it if a site still stops**.
+- Both browsers share `src/net/clipPage.ts`.
+- Lesson: a regex inside an injected-script template needs `\\S`; `\S` became a plain `S` and only
+  the real-browser check with several chapters showed it.

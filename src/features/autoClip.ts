@@ -9,10 +9,14 @@
 // chapters), at most 200 chapters a run, and stops on anything unexpected: the page then waits for
 // the user (Continue or Stop). Everything saved stays saved.
 //
+// Readers without a Next that add the following chapter to the same page as you scroll are read on by
+// scrolling (src/net/readOnScript.ts): only the text that's new is captured, a chapter that loads in
+// pieces is put together, and a jump in the chapter numbers waits for the user.
+//
 // Steps per chapter: capture → checks → save → wait the pace → press Next → wait for the next
 // chapter (a new address, or new text on readers that swap it in place) → capture …
 
-import { clipChapterNumber, clipStoryTitle, cleanClipUrl, sameClipStory } from '../import/clip';
+import { clipChapterNumber, clipStoryTitle, cleanClipUrl, sameClipStory, type ClipPart } from '../import/clip';
 import type { ImportedBook } from '../import/types';
 import { hostOf } from '../net/httpCore';
 import { CLIP_PACES, MAX_BACKGROUND_RUN, MAX_CLIP_RUN, type ClipPace } from './clipPace';
@@ -36,6 +40,7 @@ export const MESSAGES = {
   empty: 'Two pages in a row showed no story text.',
   notLoaded: 'The next chapter didn’t load.',
   different: 'This looks like a different story.',
+  gap: 'The page went on with a later chapter, so one may be missing. Scroll back to the chapter after the last one saved, or tap Continue to clip this one.',
   first: 'Check the first chapter, then save it to start the story.',
   stopped: 'Stopped.',
 };
@@ -58,6 +63,17 @@ export interface Captured {
   url: string;
 }
 
+/** Capturing only what a page added since the last capture. */
+export type CaptureAsk = ClipPart;
+
+/** What came of scrolling on: whether new story text loaded, and whether it's in the same place as the text before it. */
+export interface ReadOn extends PageProbe {
+  grown: boolean;
+  same: boolean;
+  /** The page's address and title before scrolling. */
+  from: { url: string; title?: string };
+}
+
 /** The browser, as the runner uses it. Each call may throw (time-out, an unreadable page). */
 export interface AutoClipPage {
   /** Where the browser is and whether it's loading (onNavigationStateChange / onLoadEnd). */
@@ -65,7 +81,9 @@ export interface AutoClipPage {
   probe(): Promise<PageProbe>;
   press(): Promise<PageProbe>;
   /** The capture script + parseClip; throws an ImportError with code 'empty' for a page without text. */
-  capture(): Promise<Captured>;
+  capture(part?: CaptureAsk): Promise<Captured>;
+  /** Scrolls to the end, for readers without a Next that load the following chapter into the same page. */
+  readOn?(): Promise<ReadOn>;
 }
 
 /** The story a run adds to, as it is now in the library. */
@@ -75,6 +93,8 @@ export interface AutoClipTarget {
   chapters: number;
   lastUrl: string;
   storyTitle?: string;
+  /** The last chapter's title (its number tells whether a page's chapter was saved before). */
+  lastTitle?: string;
 }
 
 export interface AutoClipDeps {
@@ -85,6 +105,8 @@ export interface AutoClipDeps {
   findClipped(url: string): { title: string; chapter: number } | undefined;
   /** Adds the chapters to the story; the first new chapter's number. */
   append(key: StoryKey, book: ImportedBook, url: string): Promise<number>;
+  /** Adds text to the end of the story's last chapter (a chapter that loads in pieces). */
+  extend?(key: StoryKey, book: ImportedBook): Promise<void>;
   /** Background runs: saves the first page as a new story (no preview to show); its key. */
   create?(book: ImportedBook, url: string): Promise<StoryKey>;
   now(): number;
@@ -145,7 +167,10 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 class Stop extends Error {}
 
 type Step = 'start' | 'capture' | 'press';
-type Rule = 'locked' | 'duplicate' | 'different' | 'bot';
+type Rule = 'locked' | 'duplicate' | 'different' | 'bot' | 'gap';
+
+/** Pieces one chapter may load in before it's taken for something else (an endless feed). */
+const MAX_PIECES = 60;
 
 export interface AutoClipOptions {
   /** The clipped story to add to; none: the first chapter becomes a new story (after its preview). */
@@ -191,6 +216,11 @@ export class AutoClip {
   private blockedRule?: { rule: Rule; url: string };
   private review?: Captured;
   private running?: Promise<void>;
+  /** This page loads its chapters as you scroll: read on before looking for a Next. */
+  private scrolls = false;
+  /** New text appeared by scrolling (and where): the next capture takes only that. */
+  private added?: { same: boolean; from: { url: string; title?: string } };
+  private pieces = 0;
 
   constructor(
     private deps: AutoClipDeps,
@@ -200,6 +230,7 @@ export class AutoClip {
     const cap = opts.background ? MAX_BACKGROUND_RUN : MAX_CLIP_RUN;
     this.progress = { saved: 0, count: Math.max(1, Math.min(cap, Math.floor(opts.count) || 1)), title: story?.title ?? '', key: story?.key };
     this.runStory = story?.storyTitle ?? '';
+    this.prevNumber = clipChapterNumber(story?.lastTitle);
     this.status = { ...this.progress, state: 'running', phase: 'reading' };
     this.arm();
   }
@@ -376,6 +407,8 @@ export class AutoClip {
     this.prevNumber = clipChapterNumber(book.chapters[book.chapters.length - 1]?.title) ?? this.prevNumber;
     this.runStory ||= clipStoryTitle(book);
     this.before = undefined;
+    this.added = undefined;
+    this.pieces = 0;
   }
 
   /** Counts an error; the third in a row stops the run. */
@@ -403,11 +436,17 @@ export class AutoClip {
     if (probe.bot && this.waived.get('bot') !== here) return this.block(MESSAGES.bot, { rule: 'bot', url: here });
     let got: Captured;
     try {
-      got = await page.capture();
+      got = await page.capture(this.added ? { story: this.runStory || this.progress.title, pageTitle: this.added.from.title, url: this.added.from.url } : undefined);
     } catch (e) {
       await this.checkpoint();
       if (!isEmpty(e)) return this.failed(e);
       const url = cleanClipUrl(page.state().url);
+      // What scrolling added was no story text after all.
+      if (this.added && !probe.lock.length && !probe.botWidget) {
+        this.added = undefined;
+        this.step = 'press';
+        return this.end(MESSAGES.last);
+      }
       if (probe.botWidget && this.waived.get('bot') !== url) return this.block(MESSAGES.bot, { rule: 'bot', url });
       if (probe.lock.length && this.waived.get('locked') !== url) return this.block(MESSAGES.locked, { rule: 'locked', url });
       // A page still putting its text in: give it a moment (within the wait for the next chapter).
@@ -423,7 +462,11 @@ export class AutoClip {
     this.empties = 0;
     const { book } = got;
     const url = cleanClipUrl(got.url);
+    const { added } = this;
     if (probe.lock.length && this.waived.get('locked') !== url) return this.block(MESSAGES.locked, { rule: 'locked', url });
+
+    if (added && !(await this.addedStep(book, url, added.same))) return;
+    if (this.stopped) throw new Stop();
 
     // Still the chapter saved last: the next one hasn't replaced it yet.
     if (this.prevPrint && textPrint(book) === this.prevPrint) {
@@ -468,7 +511,7 @@ export class AutoClip {
       return;
     }
     if (!this.progress.key) return this.block(MESSAGES.first, { review: got });
-    if (book.chapters.length > 1 && !this.opts.background) {
+    if (book.chapters.length > 1 && !this.opts.background && !added) {
       return this.block(`This page shows ${book.chapters.length} chapters. Check them in the preview, then save or stop.`, { review: got });
     }
 
@@ -492,6 +535,86 @@ export class AutoClip {
     this.dwell = 0;
   }
 
+  /**
+   * Text a page added while scrolling: whether it's a chapter to save. The rest of the last chapter is
+   * added to it; chapters saved before are passed over; a jump in the numbers waits for the user.
+   */
+  private async addedStep(book: ImportedBook, url: string, same: boolean): Promise<boolean> {
+    if (book.continues) {
+      this.step = 'press';
+      // Not where the story is: recommendations, a feed. The story ends here.
+      if (!same || !this.deps.extend || !this.progress.key || ++this.pieces > MAX_PIECES) {
+        this.added = undefined;
+        this.end(MESSAGES.last);
+        return false;
+      }
+      this.running_('saving');
+      try {
+        await this.deps.extend(this.progress.key, book);
+      } catch (e) {
+        this.step = 'capture';
+        await this.failed(e);
+        return false;
+      }
+      this.added = undefined;
+      this.scrolls = true;
+      return false;
+    }
+    const numberOf = (i: number) => clipChapterNumber(book.chapters[i]?.title);
+    const prev = this.prevNumber;
+    if (prev != null) {
+      let old = 0;
+      while (old < book.chapters.length && numberOf(old) != null && numberOf(old)! <= prev) old++;
+      if (old) {
+        book.words -= book.chapters.splice(0, old).reduce((n, c) => n + c.words, 0);
+        if (!book.chapters.length) {
+          // Clipped before (a page opened again further up): on to the next.
+          this.added = undefined;
+          this.scrolls = true;
+          this.step = 'press';
+          return false;
+        }
+      }
+      const n = numberOf(0);
+      if (n != null && n > prev + 1 && this.waived.get('gap') !== url) {
+        this.block(MESSAGES.gap, { rule: 'gap', url });
+        return false;
+      }
+    }
+    this.scrolls = true;
+    return true;
+  }
+
+  /** Scrolls on for the next chapter. False: nothing more came. */
+  private async readOn(): Promise<boolean | undefined> {
+    this.running_('loading');
+    let r: ReadOn;
+    try {
+      r = await this.deps.page.readOn!();
+    } catch (e) {
+      await this.failed(e);
+      return undefined;
+    }
+    await this.checkpoint();
+    this.errors = 0;
+    this.lastLoadAt = this.deps.now();
+    const url = cleanClipUrl(r.url);
+    if (r.bot && this.waived.get('bot') !== url) {
+      this.block(MESSAGES.bot, { rule: 'bot', url });
+      return undefined;
+    }
+    if (!r.grown) {
+      if (!r.lock.length) return false;
+      this.block(MESSAGES.locked);
+      return undefined;
+    }
+    this.dwell = 0;
+    this.before = undefined;
+    this.added = { same: r.same, from: { url: cleanClipUrl(r.from.url), title: r.from.title } };
+    this.step = 'capture';
+    return true;
+  }
+
   private async pressStep() {
     const page = this.deps.page;
     if (!this.dwell) this.dwell = dwellMs(this.opts.pace, this.deps.random);
@@ -503,6 +626,10 @@ export class AutoClip {
     }
     this.running_('loading');
     if (hostOf(page.state().url) !== this.host) return this.block(MESSAGES.moved);
+    if (this.scrolls && page.readOn) {
+      if ((await this.readOn()) !== false) return;
+      this.running_('loading');
+    }
     let probe: PageProbe;
     try {
       probe = await page.press();
@@ -517,7 +644,10 @@ export class AutoClip {
         this.step = 'capture';
         return;
       }
-      return probe.lock.length ? this.block(MESSAGES.locked) : this.end(MESSAGES.last);
+      if (probe.lock.length) return this.block(MESSAGES.locked);
+      // No Next at all: the reader may load the next chapter as you scroll.
+      if (!probe.disabled && !this.scrolls && page.readOn && (await this.readOn()) !== false) return;
+      return this.end(MESSAGES.last);
     }
     this.lastLoadAt = this.deps.now();
     this.dwell = 0;
@@ -525,6 +655,12 @@ export class AutoClip {
     this.deadline = this.deps.now() + NEXT_WAIT_MS;
     this.step = 'capture';
     await this.waitForNext();
+  }
+
+  /** Next did nothing: before giving up, whether the page goes on by scrolling. */
+  private async stuck() {
+    if (this.deps.page.readOn && !this.scrolls && (await this.readOn()) !== false) return;
+    this.block(MESSAGES.notLoaded);
   }
 
   /** After a press: until the address or the main text changes and the page has loaded. */
@@ -547,7 +683,7 @@ export class AutoClip {
       } catch {
         // A page between documents doesn't answer: look again.
       }
-      if (this.deps.now() >= this.deadline) return this.block(MESSAGES.notLoaded);
+      if (this.deps.now() >= this.deadline) return this.stuck();
     }
   }
 }

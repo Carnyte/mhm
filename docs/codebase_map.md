@@ -37,6 +37,7 @@
   `NEXT_WORDS`, `LOCK_PATTERN`, `LOCKED_TEXT_PATTERN`, `NEXT_SCORE_MIN` 30: Next candidates by
   rel=next / label / class / pager, never disabled, hidden or buy / unlock; lock and bot signals;
   main-text fingerprint; posts labels and counts only).
+- `readOnScript.ts` (scroll on for the next chapter; `SEEN_KEY`), `clipPage.ts` (`clipPage(ask)`: the page API both browsers give the runner).
 - Clip: `webPolicy.ts` (`decideNavigation(url, mode, ctx)` for the in-app browser's two modes; FFN
   mode = the old allowlist decisions exactly), `webHosts.ts` (`webMode`, `isNativeHost`,
   `acceptsCookieMessage`; no registry import, used by `+native-intent.tsx`), `clipScript.ts`

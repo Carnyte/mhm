@@ -132,6 +132,24 @@ export async function appendClip(key: StoryKey, book: ImportedBook, pageUrl: str
   return n + 1;
 }
 
+/** Adds text to the end of a clipped story's last chapter (a reader that loads a chapter in pieces). */
+export async function extendClip(key: StoryKey, book: ImportedBook): Promise<void> {
+  const story = clippedOrThrow(key);
+  if (writing.has(key)) throw new Error('This story is being saved already. Try again in a moment.');
+  const n = story.chapters;
+  const more = book.chapters.map((c) => c.html).join('\n');
+  writing.add(key);
+  try {
+    const had = await chapterStore.get(key, n);
+    if (had == null) throw new Error(`Chapter ${n} couldn’t be read.`);
+    await chapterStore.put(key, n, `${had}\n${more}`);
+  } finally {
+    writing.delete(key);
+  }
+  patchStory(key, (s) => ({ words: (s.words ?? 0) + book.words, updated: Math.floor(Date.now() / 1000), local: { ...s.local!, size: s.local!.size + strToU8(more).length } }));
+  invalidate(`story:${key}`);
+}
+
 /**
  * Takes the last chapter off a clipped story (a page clipped by mistake). Reading progress there
  * moves back to the chapter before; bookmarks in it move with it; a listening position in it is

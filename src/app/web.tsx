@@ -29,18 +29,20 @@ import { ClipSheet, type ClipResult, type ClipSheetMode } from '../components/Cl
 import { pickOption, showActions, toast } from '../components/Sheet';
 import { Button, haptic, IconButton, T } from '../components/ui';
 import { openLinkHit } from '../features/actions';
-import { AutoClip, MESSAGES, waitForNextChapter, type AutoClipPage, type AutoClipStatus, type Captured, type PageProbe } from '../features/autoClip';
+import { AutoClip, MESSAGES, waitForNextChapter, type AutoClipStatus, type Captured, type ReadOn } from '../features/autoClip';
 import { MAX_CLIP_RUN, runSizeOptions } from '../features/clipPace';
 import { clipEngine, clipJobsStore } from '../features/clipJobs';
 import { clipReport } from '../features/clipReport';
-import { appendClip, clipOddity, defaultClipTarget, findClippedPage } from '../features/clips';
+import { appendClip, cleanClipUrl, clipOddity, defaultClipTarget, extendClip, findClippedPage } from '../features/clips';
 import { absolute } from '../ffn/urls';
 import { parseClip } from '../import/clip';
 import { bridge } from '../net/bridge';
 import { loginPrefillScript } from '../net/bridgeScript';
+import { captureError, clipPage } from '../net/clipPage';
 import { CLIP_MESSAGE, clipScript } from '../net/clipScript';
 import { hostOf } from '../net/httpCore';
-import { findNextScript, NEXT_MESSAGE, pressNextScript, reportNextScript, type NextMessage } from '../net/nextScript';
+import { NEXT_MESSAGE, reportNextScript, type NextMessage } from '../net/nextScript';
+import { READ_ON_MAX_MS, readOnScript, type ReadOnMessage } from '../net/readOnScript';
 import { FFN_WEBVIEW_PROPS } from '../net/webviewConfig';
 import { acceptsCookieMessage, decideNavigation, HTTP_REFUSED, isNativeHost, webMode, type WebMode } from '../net/webPolicy';
 import type { StoryKey } from '../sources/keys';
@@ -58,11 +60,6 @@ export { CLIP_NOTICE } from '../components/clipNotice';
 export const NO_NEXT = 'FicShelf couldn’t find this site’s Next button. Tap it yourself, then Clip.';
 
 const NO_ANSWER = 'The page didn’t answer. Try again once it has finished loading.';
-const CAPTURE_ERRORS: Record<string, string> = {
-  'too-large': 'This page is too large to clip.',
-  failed: 'FicShelf couldn’t read this page. Try again once it has finished loading.',
-};
-
 const PHASES: Record<string, string> = {
   reading: 'Reading the chapter…',
   saving: 'Saving…',
@@ -79,25 +76,11 @@ function startOf(p: { path?: string; url?: string }): { mode: WebMode; uri: stri
   return { mode: 'ffn', uri: absolute('/') };
 }
 
-/** A Next-script message as the runner reads it (anything odd in it reads as "nothing"). */
-function toProbe(m: Record<string, unknown>): PageProbe {
-  return {
-    url: String(m.url ?? ''),
-    found: m.found === true,
-    disabled: m.disabled === true,
-    fp: typeof m.fp === 'string' ? m.fp : '',
-    lock: Array.isArray(m.lock) ? m.lock.filter((x): x is string => typeof x === 'string').slice(0, 5) : [],
-    bot: typeof m.bot === 'string' && m.bot ? m.bot : undefined,
-    botWidget: m.botWidget === true,
-    pressed: m.pressed === true,
-  };
-}
-
 /** A story as the runner sees it. */
 function runTarget(key: StoryKey) {
   const s = libraryStore.get().stories[key];
   const clip = s?.source === 'local' ? s.local?.clip : undefined;
-  return s && clip ? { key, title: s.title, chapters: s.chapters, lastUrl: clip.lastUrl, storyTitle: clip.storyTitle } : undefined;
+  return s && clip ? { key, title: s.title, chapters: s.chapters, lastUrl: clip.lastUrl, storyTitle: clip.storyTitle, lastTitle: s.chapterTitles?.[s.chapters - 1] } : undefined;
 }
 
 type Waiter = { type: string; resolve: (m: Record<string, unknown>) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> };
@@ -117,6 +100,8 @@ export default function WebScreen() {
   // One question about a link at a time: a page that keeps redirecting can't stack alerts.
   const asking = useRef(false);
   const busy = useRef(false);
+  // The page added a chapter while scrolling: its title and address before that.
+  const readOn = useRef<ReadOn['from']>(undefined);
   const [loading, setLoading] = useState(true);
   const [nav, setNav] = useState({ canGoBack: false, canGoForward: false, url: start.uri, title: title ?? '' });
   // Where the page is right now, for code that runs between renders (the runner).
@@ -234,21 +219,32 @@ export default function WebScreen() {
       timers.current.add(t);
     });
 
-  /** The page as shown, made into a book. The page's HTML is only parsed: never logged or stored. */
+  // `ask` reads its refs when a script is asked for, never while rendering.
+  // eslint-disable-next-line react-hooks/refs
+  const pageApi = { ...clipPage(ask), state: () => here.current };
+
+  /**
+   * The page for one tap on Clip. After "Clip & next" read on by scrolling, that's the chapter that was
+   * added, not the ones above it again (the whole page when nothing on it is new).
+   */
   const capture = async (): Promise<Captured> => {
-    const m = await ask(CLIP_MESSAGE, (nonce) => clipScript(nonce));
-    if (typeof m.error === 'string' || typeof m.html !== 'string') throw new Error(CAPTURE_ERRORS[String(m.error)] ?? CAPTURE_ERRORS.failed);
-    const url = String(m.url);
-    if (!/^https:\/\//i.test(url) || isNativeHost(url)) throw new Error('This page can’t be clipped here.');
-    const book = await parseClip(m.html, url, { title: typeof m.title === 'string' ? m.title : undefined, capped: m.capped === true });
-    return { book, url };
+    const from = readOn.current;
+    if (from) {
+      const story = defaultClipTarget(here.current.url, clipFor);
+      try {
+        return await pageApi.capture({ story: story?.local.clip.storyTitle ?? story?.title ?? '', pageTitle: from.title, url: cleanClipUrl(from.url) });
+      } catch (e) {
+        if ((e as { code?: unknown }).code !== 'empty') throw e;
+      }
+    }
+    return pageApi.capture();
   };
 
-  const pageApi: AutoClipPage = {
-    state: () => here.current,
-    probe: async () => toProbe(await ask(NEXT_MESSAGE, findNextScript)),
-    press: async () => toProbe(await ask(NEXT_MESSAGE, pressNextScript)),
-    capture,
+  /** Scrolls on for a chapter the page adds by itself. */
+  const goOnByScrolling = async (): Promise<boolean> => {
+    const r = await pageApi.readOn();
+    if (r.grown) readOn.current = r.from;
+    return r.grown;
   };
 
   /** Asks once (the first time ever) whether clipping is all right, then does it. */
@@ -271,12 +267,14 @@ export default function WebScreen() {
     try {
       const p = await pageApi.press();
       if (!p.pressed) {
-        toast(p.lock.length ? MESSAGES.locked : NO_NEXT);
+        if (p.lock.length) toast(MESSAGES.locked);
+        // No Next: the reader may add the next chapter to this page.
+        else if (p.disabled || !(await goOnByScrolling())) toast(NO_NEXT);
         return;
       }
       const r = await waitForNextChapter(pageApi, { url: p.url, fp: p.fp }, { now: Date.now, sleep });
       if (r === 'moved') toast(MESSAGES.moved);
-      else if (r === 'timeout') toast(MESSAGES.notLoaded, 'error');
+      else if (r === 'timeout' && !(await goOnByScrolling())) toast(MESSAGES.notLoaded, 'error');
     } catch (e) {
       toast(errorMessage(e), 'error');
     } finally {
@@ -295,7 +293,7 @@ export default function WebScreen() {
       try {
         const got = await capture();
         const story = next ? defaultClipTarget(got.url, clipFor) : undefined;
-        if (story && clipSettings().quick && !clipOddity(got.book, got.url, story)) {
+        if (story && clipSettings().quick && !got.book.continues && !clipOddity(got.book, got.url, story)) {
           const first = await appendClip(story.key, got.book, got.url);
           toast(`Added chapter ${first}`, 'success');
           setClipFor(story.key);
@@ -331,6 +329,7 @@ export default function WebScreen() {
             return hit ? { title: hit.story.title, chapter: hit.chapter } : undefined;
           },
           append: appendClip,
+          extend: extendClip,
           now: Date.now,
           sleep,
           random: Math.random,
@@ -369,9 +368,17 @@ export default function WebScreen() {
           input.dropped = typeof m.dropped === 'number' ? m.dropped : 0;
           input.capped = m.capped === true;
           input.book = await parseClip(m.html, String(m.url), { title: typeof m.title === 'string' ? m.title : undefined, capped: input.capped });
-        } else input.error = CAPTURE_ERRORS[String(m.error)] ?? CAPTURE_ERRORS.failed;
+        } else input.error = captureError(m.error);
       } catch (e) {
         input.error = errorMessage(e);
+      }
+      // Whether the page goes on by scrolling (it moves the page, so it comes last).
+      if (!input.next?.found) {
+        try {
+          input.scroll = (await ask(NEXT_MESSAGE, (nonce) => readOnScript(nonce), READ_ON_MAX_MS + 8000)) as unknown as ReadOnMessage;
+        } catch (e) {
+          input.scrollError = errorMessage(e);
+        }
       }
       await Clipboard.setStringAsync(clipReport(input));
       toast('Copied what Clip sees (no story text). Paste it into a message to report this site.', 'success');

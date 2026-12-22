@@ -16,8 +16,9 @@ import { existsSync, writeFileSync } from 'fs';
 import type { BrowserContext, Page } from 'playwright-core';
 import { AutoClip, MESSAGES, type AutoClipPage, type AutoClipStatus } from '../src/features/autoClip';
 import { parseClip } from '../src/import/clip';
+import { clipPage } from '../src/net/clipPage';
 import { clipScript } from '../src/net/clipScript';
-import { findNextScript, pressNextScript } from '../src/net/nextScript';
+import type { ImportedBook } from '../src/import/types';
 import type { StoryKey } from '../src/sources/keys';
 
 const LOREM = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua';
@@ -94,8 +95,56 @@ const cfPage = (n: number) =>
     ? `<!DOCTYPE html><html><head><title>Just a moment...</title></head><body><div id="challenge-stage"><p>Checking if the site connection is secure</p></div></body></html>`
     : `<!DOCTYPE html><html lang="en"><head><title>Salt Road - Chapter ${n}</title></head><body><article><h1>Chapter ${n}</h1>${paras(`F${n}`)}</article><p><a href="/cf/${n + 1}">Next chapter</a></p></body></html>`;
 
+/**
+ * Readers without a Next: the following chapter is added to the page as you scroll.
+ * 'address': each chapter in a block of its own, its title in a plain <div>, the address and title
+ * follow what's on screen, chapter 4 is locked, and a carousel has a "Next" of its own that does nothing.
+ * 'box': the text scrolls in a box, the address never changes, each chapter comes in two pieces into the
+ * same element, and after the third come recommendations.
+ */
+const scrollPage = (kind: 'address' | 'box') => `<!DOCTYPE html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Paper Lanterns - Chapter 1: First | Example Reads</title><meta property="og:site_name" content="Example Reads"><meta property="og:title" content="Paper Lanterns - Chapter 1: First">
+<style>body { margin: 0 } p { font-size: 18px; line-height: 1.7 } .bar { display: none } ${kind === 'box' ? '#box { height: 80vh; overflow-y: auto }' : ''}</style></head><body>
+<div class="top">Paper Lanterns</div><div class="bar"><a href="/x">Contents</a></div>
+<div id="box"><div id="text"></div></div>
+<script>
+var kind = '${kind}', lorem = ${JSON.stringify(LOREM)}, NAMES = ['', 'First', 'Second', 'Third', 'Fourth'];
+var box = document.getElementById('box'), text = document.getElementById('text'), n = 0, piece = 0, busy = false, done = false;
+function p(i, from, to) { var h = ''; for (var k = from; k < to; k++) h += '<p>L' + i + ' paragraph ' + k + ' ' + lorem + '. ' + lorem + '.</p>'; return h; }
+function add() {
+  if (kind === 'address') {
+    n++;
+    var d = document.createElement('div'); d.className = 'cha'; d.setAttribute('data-n', n);
+    d.innerHTML = '<div class="tit">Chapter ' + n + ': ' + NAMES[n] + '</div>' + (n < 4
+      ? '<div class="words">' + p(n, 0, 14) + '</div>' + (n === 1 ? '<div class="carousel"><button class="slick-next">Next</button></div>' : '')
+      : '<div class="words _lock">' + p(n, 0, 2) + '<div class="lock-box"><button>Unlock this chapter (8 coins)</button></div></div>');
+    text.appendChild(d);
+    done = n >= 4;
+  } else {
+    if (!piece) { n++; text.insertAdjacentHTML('beforeend', '<h2>Chapter ' + n + ': ' + NAMES[n] + '</h2>' + p(n, 0, 8)); piece = 1; }
+    else { text.insertAdjacentHTML('beforeend', p(n, 8, 14)); piece = 0; }
+    if (n === 3 && !piece) done = 'last';
+  }
+}
+function check() {
+  var left = kind === 'box' ? box.scrollHeight - box.clientHeight - box.scrollTop : document.documentElement.scrollHeight - innerHeight - pageYOffset;
+  if (kind === 'address') {
+    var cur = 1; document.querySelectorAll('.cha').forEach(function (d) { if (d.getBoundingClientRect().top < innerHeight / 2) cur = d.getAttribute('data-n'); });
+    if (location.pathname !== '/scroll/' + cur) { history.replaceState(null, '', '/scroll/' + cur); document.title = 'Paper Lanterns - Chapter ' + cur + ': ' + NAMES[cur] + ' | Example Reads'; }
+  }
+  if (left > 300 || busy || done === true) return;
+  if (done === 'last') {
+    done = true;
+    box.insertAdjacentHTML('beforeend', '<div class="more-like"><h3>You may also like</h3><div>' + Array(6).join('<p>JUNK ' + lorem + '</p>') + '</div></div>');
+    return;
+  }
+  busy = true; setTimeout(function () { add(); busy = false; }, 400);
+}
+add(); if (kind === 'box') { add(); }
+(kind === 'box' ? box : window).addEventListener('scroll', check);
+</script></body></html>`;
+
 /** The runner on a real page: the app's scripts injected as web.tsx does, saving into memory. */
-async function runOn(ctx: BrowserContext, url: string, count: number, background = false): Promise<{ status: AutoClipStatus; saved: string[] }> {
+async function runOn(ctx: BrowserContext, url: string, count: number, background = false, resume?: { chapters: number; lastTitle: string }): Promise<{ status: AutoClipStatus; saved: string[]; text: string[]; urls: string[] }> {
   const page: Page = await ctx.newPage();
   const posts: Record<string, unknown>[] = [];
   await page.exposeFunction('__clipPost', (s: string) => void posts.push(JSON.parse(s)));
@@ -107,49 +156,49 @@ async function runOn(ctx: BrowserContext, url: string, count: number, background
   page.on('load', () => (loading = false));
   await page.goto(url, { waitUntil: 'load' });
   let seq = 0;
-  const ask = async (script: (nonce: string) => string): Promise<Record<string, unknown>> => {
+  const ask = async (_type: string, script: (nonce: string) => string, ms = 5000): Promise<Record<string, unknown>> => {
     const nonce = `n${++seq}`;
-    await page.evaluate(script(nonce)).catch(() => {});
-    for (let i = 0; i < 200; i++) {
+    await page.evaluate(script(nonce)).catch((e) => process.env.CLIP_DEBUG && console.log(url, String(e).slice(0, 300)));
+    for (let i = 0; i < ms / 25; i++) {
       const m = posts.find((p) => p.nonce === nonce);
       if (m) return m;
       await page.waitForTimeout(25);
     }
     throw new Error('The page didn’t answer.');
   };
-  const probe = async (script: (nonce: string) => string) => {
-    const m = await ask(script);
-    return { url: String(m.url), found: m.found === true, disabled: m.disabled === true, fp: String(m.fp ?? ''), lock: (m.lock as string[]) ?? [], bot: m.bot as string | undefined, botWidget: m.botWidget === true, pressed: m.pressed === true };
-  };
-  const pageApi: AutoClipPage = {
-    state: () => ({ url: page.url(), loading }),
-    probe: () => probe(findNextScript),
-    press: () => probe(pressNextScript),
-    capture: async () => {
-      const m = await ask((nonce) => clipScript(nonce));
-      if (typeof m.html !== 'string') throw new Error(String(m.error));
-      return { book: await parseClip(m.html, String(m.url), { title: String(m.title) }), url: String(m.url) };
-    },
-  };
+  // The scripts and parsing exactly as the app's two browsers use them.
+  const pageApi: AutoClipPage = { ...clipPage(ask), state: () => ({ url: page.url(), loading }) };
   const key = 'local:check' as StoryKey;
   // A background run starts with no story: its first page makes one.
-  let made = !background;
-  let chapters = 0;
+  let made = !background || !!resume;
+  let chapters = resume?.chapters ?? 0;
+  const text: string[] = [];
+  const urls: string[] = [];
+  const keep = (book: ImportedBook, at: string) => {
+    for (const c of book.chapters) {
+      saved.push(`${book.title} / ${c.title}`);
+      text.push(c.html);
+      urls.push(at);
+    }
+  };
   const saved: string[] = [];
   let clock = Date.now();
   const run = new AutoClip(
     {
       page: pageApi,
-      story: () => (made ? { key, title: 'Checked story', chapters, lastUrl: 'https://elsewhere.example/' } : undefined),
-      create: async (book) => {
+      story: () => (made ? { key, title: 'Checked story', chapters, lastUrl: resume ? url : 'https://elsewhere.example/', lastTitle: resume?.lastTitle } : undefined),
+      create: async (book, at) => {
         made = true;
-        saved.push(`${book.title} / ${book.chapters[0].title}`);
+        keep(book, at);
         chapters = book.chapters.length;
         return key;
       },
       findClipped: () => undefined,
-      append: async (_k, book) => {
-        saved.push(`${book.title} / ${book.chapters[0].title}`);
+      extend: async (_k, book) => {
+        text[text.length - 1] += book.chapters.map((c) => c.html).join('');
+      },
+      append: async (_k, book, at) => {
+        keep(book, at);
         chapters += book.chapters.length;
         return chapters - book.chapters.length + 1;
       },
@@ -162,14 +211,14 @@ async function runOn(ctx: BrowserContext, url: string, count: number, background
       random: () => 0,
       onChange: () => {},
     },
-    { key: background ? undefined : key, count, pace: 'quick', background },
+    { key: background && !resume ? undefined : key, count, pace: 'quick', background },
   );
   void run.start();
-  for (let i = 0; i < 600 && (run.current.state === 'running' || !run.current.state); i++) await page.waitForTimeout(50);
+  for (let i = 0; i < 1800 && (run.current.state === 'running' || !run.current.state); i++) await page.waitForTimeout(50);
   const status = run.current;
   run.stop();
-  await page.close();
-  return { status, saved };
+  await ctx.close();
+  return { status, saved, text, urls };
 }
 const check = (name: string, ok: boolean, detail?: string) => results.push({ name, ok, detail });
 
@@ -226,28 +275,49 @@ async function main() {
     check('a page that keeps changing is sent after about 4 s', busyPosts.length === 1 && busyMs >= 3800 && busyMs < 6000, `${busyMs} ms`);
 
     // "Clip the next chapters" on sites served from here.
-    const sites = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    await sites.route('https://**/*', (route) => {
+    const newSites = async () => {
+      const sites = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      await sites.route('https://**/*', (route) => {
       const u = new URL(route.request().url());
       const m = u.pathname.match(/^\/(s|cf)\/(\d+)$/);
-      const body = u.hostname === 'spa.example.test' && u.pathname === '/viewer' ? SPA : m ? (m[1] === 's' ? staticPage(Number(m[2]), 3) : cfPage(Number(m[2]))) : null;
+      const scroll = u.hostname === 'scroll.example.test' ? (u.pathname === '/box' ? 'box' : u.pathname === '/scroll/1' ? 'address' : null) : null;
+      const body = scroll ? scrollPage(scroll) : u.hostname === 'spa.example.test' && u.pathname === '/viewer' ? SPA : m ? (m[1] === 's' ? staticPage(Number(m[2]), 3) : cfPage(Number(m[2]))) : null;
       return body ? route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body }) : route.fulfill({ status: 404, body: 'not here' });
     });
-    const spa = await runOn(sites, 'https://spa.example.test/viewer', 10);
+      return sites;
+    };
+    // Each on a page of its own, side by side (the scrolling ones wait for real).
+    const [spa, plain, capped, cf, bgSpa, bgPlain, scr, fg, boxed, again] = await Promise.all([
+      runOn(await newSites(), 'https://spa.example.test/viewer', 10),
+      runOn(await newSites(), 'https://static.example.test/s/1', 10),
+      runOn(await newSites(), 'https://static.example.test/s/1', 2),
+      runOn(await newSites(), 'https://cf.example.test/cf/1', 10),
+      runOn(await newSites(), 'https://spa.example.test/viewer', 2000, true),
+      runOn(await newSites(), 'https://static.example.test/s/1', 2000, true),
+      runOn(await newSites(), 'https://scroll.example.test/scroll/1', 2000, true),
+      runOn(await newSites(), 'https://scroll.example.test/scroll/1', 2),
+      runOn(await newSites(), 'https://scroll.example.test/box', 2000, true),
+      runOn(await newSites(), 'https://scroll.example.test/box', 2000, true, { chapters: 2, lastTitle: 'Chapter 2: Second' }),
+    ]);
     check('SPA reader: 3 chapters saved in order', spa.saved.join(' | ') === 'Glass Orchard / Chapter 1 | Glass Orchard / Chapter 2 | Glass Orchard / Chapter 3', spa.saved.join(' | '));
     check('SPA reader: stops at the locked episode', spa.status.state === 'paused' && spa.status.message === MESSAGES.locked, JSON.stringify({ state: spa.status.state, message: 'message' in spa.status ? spa.status.message : '' }));
-    const plain = await runOn(sites, 'https://static.example.test/s/1', 10);
     check('rel=next site: 3 chapters saved in order', plain.saved.join(' | ') === 'Iron Harbour / Chapter 1 | Iron Harbour / Chapter 2 | Iron Harbour / Chapter 3', plain.saved.join(' | '));
     check('rel=next site: stops at the last chapter', plain.status.state === 'paused' && plain.status.message === MESSAGES.last, 'message' in plain.status ? plain.status.message : plain.status.state);
-    const capped = await runOn(sites, 'https://static.example.test/s/1', 2);
     check('stops at the run’s size', capped.status.state === 'finished' && capped.saved.length === 2, 'message' in capped.status ? capped.status.message : '');
-    const cf = await runOn(sites, 'https://cf.example.test/cf/1', 10);
     check('bot check: 2 chapters saved, then it stops', cf.saved.length === 2 && cf.status.state === 'paused' && cf.status.message === MESSAGES.bot, `${cf.saved.length} saved; ${'message' in cf.status ? cf.status.message : cf.status.state}`);
-    const bgSpa = await runOn(sites, 'https://spa.example.test/viewer', 2000, true);
     check('background: the first page makes the story, 3 saved, then it waits at the lock', bgSpa.saved.length === 3 && bgSpa.status.state === 'paused' && bgSpa.status.message === MESSAGES.locked, `${bgSpa.saved.length} saved; ${'message' in bgSpa.status ? bgSpa.status.message : bgSpa.status.state}`);
-    const bgPlain = await runOn(sites, 'https://static.example.test/s/1', 2000, true);
     check('background: finishes by itself at the last chapter', bgPlain.saved.length === 3 && bgPlain.status.state === 'finished' && bgPlain.status.message.startsWith(MESSAGES.last), 'message' in bgPlain.status ? bgPlain.status.message : '');
-    await sites.close();
+    const said = (x: { status: AutoClipStatus }) => ('message' in x.status ? (x.status.message ?? '') : x.status.state);
+    const L3 = 'Paper Lanterns / Chapter 1: First | Paper Lanterns / Chapter 2: Second | Paper Lanterns / Chapter 3: Third';
+    const whole = (x: { text: string[] }, from = 1) => x.text.every((t, i) => (t.match(/ paragraph \d+ /g) ?? []).length === 14 && !t.includes(`L${i + from + 1} `) && !t.includes(`L${i + from - 1} `));
+    check('scrolling reader: 3 chapters saved in order', scr.saved.join(' | ') === L3, scr.saved.join(' | '));
+    check('scrolling reader: each chapter whole, nothing twice', whole(scr), scr.text.map((t) => t.length).join(','));
+    check('scrolling reader: each with its own address', scr.urls.join(' ') === [1, 2, 3].map((k) => `https://scroll.example.test/scroll/${k}`).join(' '), scr.urls.join(' '));
+    check('scrolling reader: waits at the locked chapter', scr.status.state === 'paused' && said(scr) === MESSAGES.locked, said(scr));
+    check('scrolling reader: works in the visible browser too, up to its count', fg.saved.length === 2 && fg.status.state === 'finished', `${fg.saved.length}; ${said(fg)}`);
+    check('one address, chapters in pieces: 3 whole chapters', boxed.saved.join(' | ') === L3 && whole(boxed), `${boxed.saved.join(' | ')}; ${boxed.text.map((t) => t.length).join(',')}`);
+    check('one address: recommendations aren’t a chapter, the run ends', boxed.status.state === 'finished' && said(boxed).startsWith(MESSAGES.last) && !boxed.text.join('').includes('JUNK'), said(boxed));
+    check('one address, opened again: chapters saved before are passed over', again.saved.join(' | ') === 'Checked story / Chapter 3: Third' && whole(again, 3), again.saved.join(' | '));
 
     // Text in a web component's shadow root (decoys hidden by its own stylesheet) and in a frame.
     const comp = await ctx.newPage();

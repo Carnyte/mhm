@@ -5,6 +5,7 @@
 // display:contents children stay; the live page is never changed; too-large pages say so.
 
 import { clipScript, CLIP_MESSAGE } from '../src/net/clipScript';
+import { MIN_NEW_WORDS, readOnScript, SEEN_KEY } from '../src/net/readOnScript';
 
 const FAST = { quietMs: 30, maxWaitMs: 1500 };
 
@@ -17,6 +18,7 @@ beforeEach(() => {
   document.head.innerHTML = '';
   document.body.innerHTML = '';
   delete (Element.prototype as { checkVisibility?: unknown }).checkVisibility;
+  delete (window as unknown as Record<string, unknown>)[SEEN_KEY];
 });
 
 function run(nonce = 'n1', max?: number, timing: object = FAST) {
@@ -182,5 +184,71 @@ describe('clip capture script', () => {
     const m = await message();
     expect(m.capped).toBe(true);
     expect(m.html).toContain('LATE-DECOY');
+  });
+});
+
+describe('reading on by scrolling', () => {
+  const chapter = (n: string) => `<div class="cha"><div class="tit">Chapter ${n}</div>${Array.from({ length: 6 }, (_, i) => `<p>${n} text ${i} ${'lorem ipsum dolor '.repeat(5)}</p>`).join('')}</div>`;
+  const TIMING = { tickMs: 5, endMs: 60, quietMs: 20, maxMs: 1000 };
+  const ask = async (script: string) => {
+    posted = [];
+    (0, eval)(script);
+    return message();
+  };
+  const clip = (fresh: boolean) => ask(clipScript('c', undefined, { ...FAST, fresh }));
+  const scroll = (later?: string, into = 'text') => {
+    if (later) setTimeout(() => document.getElementById(into)!.insertAdjacentHTML('beforeend', later), 20);
+    return ask(readOnScript('s', TIMING));
+  };
+
+  it('sees new chapters come in, and each capture takes only what’s new', async () => {
+    document.body.innerHTML = `<header>Site</header><div id="text">${chapter('ONE')}</div>`;
+    expect((await clip(true)).html).toContain('ONE text 5');
+    for (const [now, before] of [['TWO', 'ONE'], ['THREE', 'TWO']]) {
+      const m = await scroll(chapter(now));
+      expect(m).toMatchObject({ type: 'ficshelf-next', nonce: 's', action: 'scroll', grown: true, same: false });
+      expect(JSON.stringify(m)).not.toContain('lorem');
+      const { html } = await clip(true);
+      expect(html).toContain(`Chapter ${now}`);
+      expect(html).toContain(`${now} text 5`);
+      expect(html).not.toContain(before);
+      expect(html).not.toContain('Site');
+    }
+    // An ordinary Clip still takes the whole page; the page itself is untouched.
+    const whole = String((await clip(false)).html);
+    for (const n of ['ONE', 'TWO', 'THREE']) expect(whole).toContain(`${n} text 0`);
+    expect(document.querySelectorAll('.cha')).toHaveLength(3);
+  });
+
+  it('a chapter that loaded by itself after the capture isn’t lost', async () => {
+    document.body.innerHTML = `<div id="text">${chapter('ONE')}</div>`;
+    await clip(true);
+    document.getElementById('text')!.insertAdjacentHTML('beforeend', chapter('TWO'));
+    expect(await scroll()).toMatchObject({ grown: true });
+    expect((await clip(true)).html).toContain('TWO text 0');
+  });
+
+  it('nor one that was there but hidden', async () => {
+    document.body.innerHTML = `<div id="text">${chapter('ONE')}<div id="b" style="display:none">${chapter('TWO')}</div></div>`;
+    expect((await clip(true)).html).not.toContain('TWO');
+    document.getElementById('b')!.style.display = '';
+    expect(await scroll()).toMatchObject({ grown: true });
+    expect((await clip(true)).html).toContain('TWO text 0');
+  });
+
+  it('says when the text went on in the same place', async () => {
+    document.body.innerHTML = `<div id="text"><p>${'ONE lorem '.repeat(50)}</p></div>`;
+    await clip(true);
+    expect(await scroll(`<p>${'more lorem '.repeat(50)}</p>`)).toMatchObject({ grown: true, same: true });
+  });
+
+  it('comments, menus, blurbs and hidden text are no chapter; at the end it gives up', async () => {
+    document.body.innerHTML = `<div id="text">${chapter('ONE')}</div><div id="comments"></div><footer id="foot"></footer>`;
+    await clip(true);
+    const long = `<p>${'nice one '.repeat(60)}</p>`;
+    expect(await scroll(long, 'comments')).toMatchObject({ grown: false });
+    expect(await scroll(long, 'foot')).toMatchObject({ grown: false });
+    expect(await scroll(`<div><p>${'word '.repeat(MIN_NEW_WORDS - 1)}</p></div>`)).toMatchObject({ grown: false });
+    expect(await scroll(`<div style="display:none">${long}</div>`)).toMatchObject({ grown: false });
   });
 });

@@ -56,6 +56,8 @@ export interface ClipHostApi {
 /** How the engine saves, finds and makes clipped stories (src/features/clips.ts in the app). */
 export interface ClipJobDeps {
   append(key: StoryKey, book: ImportedBook, url: string): Promise<number>;
+  /** Adds text to the story's last chapter (one that loads in pieces). */
+  extend?(key: StoryKey, book: ImportedBook): Promise<void>;
   create(book: ImportedBook, url: string): Promise<StoryKey>;
   findClipped(url: string): { title: string; chapter: number } | undefined;
   /** The clipped story a page belongs to, if it was clipped before. */
@@ -127,7 +129,7 @@ export const jobNeedingUser = (jobs: ClipJob[]) => jobs.find((j) => j.state === 
 function storyTarget(key: StoryKey) {
   const s = libraryStore.get().stories[key];
   const clip = s?.source === 'local' ? s.local?.clip : undefined;
-  return s && clip ? { key, title: s.title, chapters: s.chapters, lastUrl: clip.lastUrl, storyTitle: clip.storyTitle } : undefined;
+  return s && clip ? { key, title: s.title, chapters: s.chapters, lastUrl: clip.lastUrl, storyTitle: clip.storyTitle, lastTitle: s.chapterTitles?.[s.chapters - 1] } : undefined;
 }
 
 class ClipEngine {
@@ -284,6 +286,7 @@ class ClipEngine {
         story: storyTarget,
         findClipped: deps.findClipped,
         append: deps.append,
+        extend: deps.extend,
         create: deps.create,
         now: deps.now ?? Date.now,
         sleep: deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),

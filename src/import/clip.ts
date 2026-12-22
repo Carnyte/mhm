@@ -13,7 +13,7 @@ import { decodeEntities } from '../html/dom';
 import { MAX_CLIP_CHARS } from '../net/clipScript';
 import { hostOf } from '../net/httpCore';
 import { finishBook, ImageTable, Stepper } from './build';
-import { isChapterHeading, parseMarkup } from './dom';
+import { blockText, isChapterHeading, parseMarkup } from './dom';
 import { parseHtmlPage } from './html';
 import { ImportError, type ImportedBook, type ImportedChapter, type ImportOptions } from './types';
 
@@ -29,7 +29,19 @@ export interface ClipOptions extends ImportOptions {
   title?: string;
   /** The capture stopped checking for hidden text part-way (a very long page). */
   capped?: boolean;
+  /**
+   * Only text added to a page clipped before: the story it belongs to, and the page's title and
+   * address then (the title often still names the chapter before).
+   */
+  part?: ClipPart;
 }
+
+export interface ClipPart {
+  story: string;
+  pageTitle?: string;
+  url?: string;
+}
+
 
 /** Query parameters that carry access: tickets, tokens, signatures, sessions. */
 const SECRET_PARAM = /^(?:_t|t|token|access_token|auth|key|sig|signature|signed_key|policy|key-pair-id|expires|session|sid|code|ticket)$/i;
@@ -135,6 +147,18 @@ function textOnly(c: ImportedChapter): ImportedChapter {
   return { ...c, html: render(doc, { encodeEntities: 'utf8' }) };
 }
 
+/** The chapter heading text added to a page opens with, whatever element it's in ("Chapter 2: The Fall"). */
+function leadHeading(html: string): string | undefined {
+  const body = html.replace(/^[\s\S]*?<body\b[^>]*>/i, '');
+  const lines = blockText(parseMarkup(body.slice(0, 60_000)).children)
+    .split('\n')
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .slice(0, 6);
+  // "12 The Fall" too: a number and a few words that aren't a sentence.
+  return lines.find((l) => l.length <= 120 && (isChapterHeading(l, true) || (/^\d{1,5}\s+\p{Lu}/u.test(l) && !/[.!?,;:…"”]$/.test(l))));
+}
+
 /**
  * A clipped page as a book: kind 'html', generator 'clip', `sourceUrl` the cleaned page address,
  * text only. Throws ImportError 'too-large' or 'empty' (with a message for the user).
@@ -156,22 +180,29 @@ export async function parseClip(html: string, pageUrl: string, opts: ClipOptions
   }
   if (book.words < MIN_CLIP_WORDS) throw new ImportError('empty', CLIP_EMPTY);
 
-  const raw = (opts.title?.replace(/\s+/g, ' ').trim() || pageTitle(html)) ?? '';
+  const { part } = opts;
+  const shown = (opts.title?.replace(/\s+/g, ' ').trim() || pageTitle(html)) ?? '';
+  // Text added to the page while its title stayed: the title is the chapter before's.
+  const stale = !!part && shown === (part.pageTitle ?? '').replace(/\s+/g, ' ').trim();
+  const raw = stale ? '' : shown;
   const named = splitTitle(stripSiteName(raw, host, metaSiteName(html)));
-  const heading = draft.title.trim();
+  const lead = part ? leadHeading(html) : undefined;
+  const heading = lead ?? (stale ? '' : draft.title.trim());
   // A one-chapter page is titled from the page: its chapter part, else its heading, else the story.
   if (book.chapters.length === 1) {
     const fromHeading = heading && heading !== raw && heading !== named.story ? heading : undefined;
-    book.chapters[0] = { ...book.chapters[0], title: named.chapter ?? fromHeading ?? (named.story || book.chapters[0].title) };
+    book.chapters[0] = { ...book.chapters[0], title: lead ?? named.chapter ?? fromHeading ?? (named.story || book.chapters[0].title) };
   }
-  book.title = named.story || book.title || host;
+  book.title = (stale ? part?.story : named.story) || book.title || host;
   if (opts.capped) book.warnings.push('This page is very long, so FicShelf didn’t check all of it for hidden text: some of it may be included.');
   const url = cleanClipUrl(pageUrl);
+  const starts = !part || !!lead || book.chapters.length > 1 || !stale || (!!part.url && url !== part.url);
   return {
     ...book,
     kind: 'html',
     generator: 'clip',
     images: [],
+    ...(starts ? {} : { continues: true }),
     ...(url ? { sourceUrl: url } : {}),
   };
 }

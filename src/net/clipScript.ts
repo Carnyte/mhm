@@ -15,6 +15,8 @@
 // components some readers draw the chapter with) and same-origin frames' pages, each checked for
 // hidden text the same way. Frames from other sites can't be read.
 
+import { SEEN_KEY } from './readOnScript';
+
 /** The `type` of the message the capture posts. */
 export const CLIP_MESSAGE = 'ficshelf-clip';
 
@@ -33,6 +35,8 @@ export interface ClipTiming {
   maxWaitMs?: number;
   /** Elements checked for hiddenness before giving up on marking (very long pages). */
   maxElements?: number;
+  /** Only text that wasn't on the page at an earlier capture (readers that add chapters as you scroll). */
+  fresh?: boolean;
 }
 
 /** The JavaScript to inject for one tap on Clip. Ends with `true;` as injectJavaScript wants. */
@@ -44,6 +48,8 @@ export function clipScript(nonce: string, maxChars: number = MAX_CLIP_CHARS, tim
     quietMs: timing.quietMs ?? 700,
     maxWaitMs: timing.maxWaitMs ?? 4000,
     maxElements: timing.maxElements ?? 50_000,
+    fresh: !!timing.fresh,
+    key: SEEN_KEY,
   };
   return `(function () {
   var C = ${JSON.stringify(cfg)};
@@ -121,8 +127,44 @@ export function clipScript(nonce: string, maxChars: number = MAX_CLIP_CHARS, tim
     for (var e = n; e; e = e.parentNode) if (e === top) return true;
     return false;
   }
+  // Which of the page's text was clipped, for readers that add chapters to the same page (kept in the
+  // page's memory, nothing in its DOM; src/net/readOnScript.ts counts it as read before it scrolls).
+  function memory() {
+    var st = window[C.key];
+    if (!st) {
+      st = { seen: new WeakSet(), pending: [] };
+      try { Object.defineProperty(window, C.key, { value: st, configurable: true }); } catch (e) {}
+    }
+    return st;
+  }
+  // Copies of text read before, by walking the live tree and its copy side by side.
+  function readBefore(liveRoot, copyRoot, out) {
+    var had = memory().seen;
+    var a = (liveRoot.ownerDocument || document).createTreeWalker(liveRoot, 4);
+    var b = copyRoot.ownerDocument.createTreeWalker(copyRoot, 4);
+    while (a.nextNode() && b.nextNode()) if (had.has(a.currentNode)) out.push(b.currentNode);
+  }
+  // Takes text out of the copy, with the elements it leaves empty.
+  function takeOut(nodes) {
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      for (;;) {
+        var p = n.parentNode;
+        if (!p) break;
+        p.removeChild(n);
+        if (p.nodeName === 'BODY' || p.nodeName === 'HTML' || (p.childNodes.length && /\\S/.test(p.textContent))) break;
+        n = p;
+      }
+    }
+  }
+  function remember(liveRoot, hid) {
+    var st = memory();
+    var w = document.createTreeWalker(liveRoot, 5, { acceptNode: function (n) { return n.nodeType === 1 ? (hid.has(n) ? 2 : 3) : 1; } });
+    while (w.nextNode()) st.pending.push(w.currentNode);
+  }
   var seen = 0;
   var capped = false;
+  var hiddenLive = typeof WeakSet === 'function' ? new WeakSet() : { add: function () {}, has: function () { return false; } };
   // Walks a live tree and its copy side by side; the copies of hidden elements go in drop.
   function markHidden(liveRoot, copyRoot, drop) {
     var a = (liveRoot.ownerDocument || document).createTreeWalker(liveRoot, 1);
@@ -132,6 +174,7 @@ export function clipScript(nonce: string, maxChars: number = MAX_CLIP_CHARS, tim
       if (++seen > C.maxElements) { capped = true; return; }
       if (isHidden(a.currentNode)) {
         drop.push(b.currentNode);
+        hiddenLive.add(a.currentNode);
         more = afterSubtree(a) && afterSubtree(b);
       } else {
         more = !!a.nextNode() && !!b.nextNode();
@@ -153,7 +196,12 @@ export function clipScript(nonce: string, maxChars: number = MAX_CLIP_CHARS, tim
       var path = pathOf(extras[x].el, live);
       extras[x].copy = path ? follow(path, root) : null;
     }
+    var old = [];
+    if (C.fresh && liveBody && copyBody) readBefore(liveBody, copyBody, old);
     if (liveBody && copyBody) markHidden(liveBody, copyBody, drop);
+    memory().pending = [];
+    if (liveBody) remember(liveBody, hiddenLive);
+    takeOut(old);
     for (var i = 0; i < drop.length; i++) if (drop[i].parentNode) drop[i].parentNode.removeChild(drop[i]);
     for (x = 0; x < extras.length; x++) {
       var ex = extras[x];
@@ -161,7 +209,11 @@ export function clipScript(nonce: string, maxChars: number = MAX_CLIP_CHARS, tim
       var holder = inert.createElement('div');
       for (var k = 0; k < ex.root.childNodes.length; k++) holder.appendChild(inert.importNode(ex.root.childNodes[k], true));
       var hid = [];
+      var oldIn = [];
+      if (C.fresh) readBefore(ex.root, holder, oldIn);
       markHidden(ex.root, holder, hid);
+      remember(ex.root, hiddenLive);
+      takeOut(oldIn);
       for (k = 0; k < hid.length; k++) if (hid[k].parentNode) hid[k].parentNode.removeChild(hid[k]);
       // A shadow root's text inside its element; a frame's page where the frame was.
       if (ex.kind === 'shadow') ex.copy.appendChild(holder);

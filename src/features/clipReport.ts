@@ -5,6 +5,7 @@
 
 import type { ImportedBook } from '../import/types';
 import type { NextMessage } from '../net/nextScript';
+import type { ReadOnMessage } from '../net/readOnScript';
 import { htmlToText } from '../utils/format';
 
 export interface ClipReportInput {
@@ -21,6 +22,9 @@ export interface ClipReportInput {
   /** The Next finder's report, or why it didn't answer. */
   next?: NextMessage;
   nextError?: string;
+  /** What came of scrolling to the end, on a page without a usable Next. */
+  scroll?: ReadOnMessage;
+  scrollError?: string;
 }
 
 const n = (x: number) => x.toLocaleString('en-US');
@@ -53,5 +57,11 @@ export function clipReport(r: ClipReportInput): string {
     lines.push(`Bot check: ${m.bot ? `yes (${m.bot})` : m.botWidget ? 'a captcha widget shows' : 'none'}`);
     if (m.error) lines.push('The Next finder hit an error on this page.');
   } else if (r.nextError) lines.push(`Next finder: ${r.nextError}`);
+  const s = r.scroll;
+  if (s) {
+    const grew = s.grown ? `${n(s.words)} new words appeared, ${s.same ? 'in the same place as the text' : 'in a place of their own'}` : 'nothing new appeared';
+    lines.push(`Scrolling to the end: ${s.error ? 'hit an error' : grew} · ${n(s.screens)} screens long · scrolls ${s.box ? 'in a box of its own' : 'with the page'}`);
+    if (s.grown) lines.push(`Address: ${s.url === s.from.url ? 'stayed the same' : 'changed'}`);
+  } else if (r.scrollError) lines.push(`Scrolling to the end: ${r.scrollError}`);
   return lines.join('\n');
 }

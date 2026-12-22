@@ -14,15 +14,14 @@ import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { toast } from '../components/Sheet';
-import { type Captured, type PageProbe } from '../features/autoClip';
 import { clipEngine, clipJobsStore, clipRunStore, type ClipHostApi, type ClipJob } from '../features/clipJobs';
-import { appendClip, commitClip, findClippedPage } from '../features/clips';
-import { parseClip } from '../import/clip';
+import { appendClip, commitClip, extendClip, findClippedPage } from '../features/clips';
 import { useStore } from '../state/store';
-import { CLIP_MESSAGE, clipScript } from './clipScript';
+import { clipPage, type Ask } from './clipPage';
+import { CLIP_MESSAGE } from './clipScript';
 import { hostOf } from './httpCore';
-import { findNextScript, NEXT_MESSAGE, pressNextScript } from './nextScript';
-import { decideNavigation, isNativeHost } from './webPolicy';
+import { NEXT_MESSAGE } from './nextScript';
+import { decideNavigation } from './webPolicy';
 
 /** How long a page has to answer one script (the capture waits up to 4 s for a quiet page). */
 export const ANSWER_MS = 15_000;
@@ -34,19 +33,6 @@ const NO_ANSWER = 'The page didn’t answer.';
 type Waiter = { type: string; resolve: (m: Record<string, unknown>) => void; timer: ReturnType<typeof setTimeout> };
 
 const newNonce = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
-
-function toProbe(m: Record<string, unknown>): PageProbe {
-  return {
-    url: String(m.url ?? ''),
-    found: m.found === true,
-    disabled: m.disabled === true,
-    fp: typeof m.fp === 'string' ? m.fp : '',
-    lock: Array.isArray(m.lock) ? m.lock.filter((x): x is string => typeof x === 'string').slice(0, 5) : [],
-    bot: typeof m.bot === 'string' && m.bot ? m.bot : undefined,
-    botWidget: m.botWidget === true,
-    pressed: m.pressed === true,
-  };
-}
 
 /** "Finished clipping “Story”: …" for a job that ended. */
 export function endedMessage(job: ClipJob): string {
@@ -65,13 +51,13 @@ export function ClipHost() {
   const loaded = useRef<(() => void) | null>(null);
 
   const host = useMemo<ClipHostApi>(() => {
-    const ask = (type: string, script: (nonce: string) => string) =>
+    const ask: Ask = (type, script, ms = ANSWER_MS) =>
       new Promise<Record<string, unknown>>((resolve, reject) => {
         const nonce = newNonce();
         const timer = setTimeout(() => {
           waiters.current.delete(nonce);
           reject(new Error(NO_ANSWER));
-        }, ANSWER_MS);
+        }, ms);
         waiters.current.set(nonce, { type, resolve, timer });
         ref.current?.injectJavaScript(script(nonce));
       });
@@ -90,19 +76,9 @@ export function ClipHost() {
           };
           setPage((p) => ({ key: (p?.key ?? 0) + 1, uri }));
         }),
-      page: {
-        state: () => here.current,
-        probe: async () => toProbe(await ask(NEXT_MESSAGE, findNextScript)),
-        press: async () => toProbe(await ask(NEXT_MESSAGE, pressNextScript)),
-        capture: async (): Promise<Captured> => {
-          const m = await ask(CLIP_MESSAGE, (nonce) => clipScript(nonce));
-          if (typeof m.html !== 'string') throw new Error(m.error === 'too-large' ? 'This page is too large to clip.' : 'FicShelf couldn’t read this page.');
-          const url = String(m.url);
-          if (!/^https:\/\//i.test(url) || isNativeHost(url)) throw new Error('This page can’t be clipped here.');
-          const book = await parseClip(m.html, url, { title: typeof m.title === 'string' ? m.title : undefined, capped: m.capped === true });
-          return { book, url };
-        },
-      },
+      // `ask` reads its refs when a script is asked for, never while rendering.
+      // eslint-disable-next-line react-hooks/refs
+      page: { ...clipPage(ask), state: () => here.current },
       show: () => {},
     };
   }, []);
@@ -110,6 +86,7 @@ export function ClipHost() {
   useEffect(() => {
     clipEngine.attach(host, {
       append: appendClip,
+      extend: extendClip,
       create: (book, url) => commitClip(book, { url }),
       findClipped: (url) => {
         const hit = findClippedPage(url);

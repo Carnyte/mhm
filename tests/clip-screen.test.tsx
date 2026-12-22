@@ -338,8 +338,12 @@ describe('Clip & next and Clip the next chapters', () => {
     await until(() => scripts('press').length === 1, 'the press');
     expect(text()).not.toContain('CLIPPED FROM');
     expect(toast).toHaveBeenCalledWith('Added chapter 2', 'success');
-    // Nothing to press on the next page: it says so.
+    // Nothing to press on the next page, and scrolling to the end brings nothing: it says so.
     await answerNext('press', { pressed: false, found: false }, CH2);
+    await until(() => scripts('scroll').length === 1, 'the scroll');
+    await answerNext('scroll', { grown: false, same: false, from: { url: CH2, title: 'T' } }, CH2);
+    await until(() => scripts('find').length === 1, 'the look at the page');
+    await answerNext('find', { found: false }, CH2);
     await until(() => (toast as jest.Mock).mock.calls.some((c) => c[0] === NO_NEXT), 'the message');
 
     // The same page again is odd: the preview shows.
@@ -348,6 +352,32 @@ describe('Clip & next and Clip the next chapters', () => {
     await settle();
     expect(text()).toContain('You clipped this page already');
     expect(scripts('press')).toHaveLength(1);
+  });
+
+  it('Clip & next reads on by scrolling where there’s no Next, and the next tap takes only the new chapter', async () => {
+    const key = await oneChapterStory();
+    updateSource('local', { clipQuick: true });
+    await render({ url: CH2, clipFor: key });
+    await press('Clip & next');
+    await answerClip(2, CH2);
+    await until(() => scripts('press').length === 1, 'the press');
+    await answerNext('press', { pressed: false, found: false }, CH2);
+    await until(() => scripts('scroll').length === 1, 'the scroll');
+    await answerNext('scroll', { grown: true, same: false, from: { url: CH2, title: 'Glass Orchard - Chapter 2' } }, CH2);
+    await until(() => scripts('find').length === 1, 'the look at the page');
+    await answerNext('find', { found: false }, CH2);
+    await until(() => !text().includes('Next chapter…'), 'the next chapter');
+    expect(toast).not.toHaveBeenCalledWith(NO_NEXT);
+
+    // The site moved the address along with the text.
+    await goTo(CH3);
+    await press('Clip & next');
+    await until(() => captures().length === 2, 'the capture');
+    expect(captures()[0]).toContain('"fresh":false');
+    expect(captures()[1]).toContain('"fresh":true');
+    await answerClip(3, CH3);
+    await until(() => libraryStore.get().stories[key].chapters === 3, 'chapter 3');
+    expect(libraryStore.get().stories[key].chapterTitles![2]).toBe('Chapter 3');
   });
 
   it('runs from the ⋯ menu with a banner, keeps the screen on, pauses in the background and stops on Stop', async () => {

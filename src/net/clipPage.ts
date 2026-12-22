@@ -1,0 +1,61 @@
+// A page in one of the app's browsers (the visible one, src/app/web.tsx; the hidden one,
+// ClipHost.tsx) as the clip runner uses it: the injected scripts' answers made into probes and books.
+// Each browser brings `ask` (inject a script, wait for its nonce'd answer).
+
+import type { AutoClipPage, Captured, CaptureAsk, PageProbe, ReadOn } from '../features/autoClip';
+import { parseClip } from '../import/clip';
+import { CLIP_MESSAGE, clipScript } from './clipScript';
+import { findNextScript, NEXT_MESSAGE, pressNextScript } from './nextScript';
+import { READ_ON_MAX_MS, readOnScript } from './readOnScript';
+import { isNativeHost } from './webHosts';
+
+export type Ask = (type: string, script: (nonce: string) => string, ms?: number) => Promise<Record<string, unknown>>;
+
+const CAPTURE_ERRORS: Record<string, string> = {
+  'too-large': 'This page is too large to clip.',
+  failed: 'FicShelf couldn’t read this page. Try again once it has finished loading.',
+};
+export const captureError = (code: unknown) => CAPTURE_ERRORS[String(code)] ?? CAPTURE_ERRORS.failed;
+
+/** A Next-script message as the runner reads it (anything odd in it reads as "nothing"). */
+export function toProbe(m: Record<string, unknown>): PageProbe {
+  return {
+    url: String(m.url ?? ''),
+    found: m.found === true,
+    disabled: m.disabled === true,
+    fp: typeof m.fp === 'string' ? m.fp : '',
+    lock: Array.isArray(m.lock) ? m.lock.filter((x): x is string => typeof x === 'string').slice(0, 5) : [],
+    bot: typeof m.bot === 'string' && m.bot ? m.bot : undefined,
+    botWidget: m.botWidget === true,
+    pressed: m.pressed === true,
+  };
+}
+
+const fromOf = (m: Record<string, unknown>) => {
+  const f = (m.from ?? {}) as { url?: unknown; title?: unknown };
+  return { url: String(f.url ?? m.url ?? ''), title: typeof f.title === 'string' ? f.title : undefined };
+};
+
+/** Everything of AutoClipPage but `state` (each browser keeps that itself). */
+export function clipPage(ask: Ask): Omit<Required<AutoClipPage>, 'state'> {
+  const probe = async () => toProbe(await ask(NEXT_MESSAGE, findNextScript));
+  return {
+    probe,
+    press: async () => toProbe(await ask(NEXT_MESSAGE, pressNextScript)),
+    readOn: async (): Promise<ReadOn> => {
+      const m = await ask(NEXT_MESSAGE, (nonce) => readOnScript(nonce), READ_ON_MAX_MS + 8000);
+      // Whatever loaded, a lock notice or a bot check on the page now counts.
+      return { ...(await probe()), grown: m.grown === true, same: m.same === true, from: fromOf(m) };
+    },
+    /** The page as shown (or only what's new on it), made into a book. The HTML is parsed, never logged or stored. */
+    capture: async (part?: CaptureAsk): Promise<Captured> => {
+      const m = await ask(CLIP_MESSAGE, (nonce) => clipScript(nonce, undefined, { fresh: !!part }));
+      if (typeof m.html !== 'string') throw new Error(captureError(m.error));
+      const url = String(m.url);
+      if (!/^https:\/\//i.test(url) || isNativeHost(url)) throw new Error('This page can’t be clipped here.');
+      const title = typeof m.title === 'string' ? m.title : undefined;
+      const book = await parseClip(m.html, url, { title, capped: m.capped === true, part });
+      return { book, url };
+    },
+  };
+}
