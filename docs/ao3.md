@@ -104,13 +104,13 @@ Restricted works show "Log in to AO3 to read this" with only **Open on AO3**
       redirect to `/users/login` or `/lost_cookie`, or no greeting, means logged out → prompt again.
       Built: `parseGreeting` (in `parsers/account.ts`) reads only the header before `#main`; a page
       without `#main` (JSON, the download host) says nothing; `syncLibrary()` comes with AO3L-5.
-- [x] AO3L-3 (@H) `src/sources/ao3/account.ts`: `token()` (always fresh), `leaveKudos`, `postComment`,
+- [x] AO3L-3 (9e447d4) `src/sources/ao3/account.ts`: `token()` (always fresh), `leaveKudos`, `postComment`,
       `subscribe`, `unsubscribe`, `bookmarkWork`, `markForLater`. Every POST: explicit tap only, fresh
       token, never retried, AO3's own message shown.
-- [x] AO3L-4 (@H) `src/sources/ao3/parsers/account.ts`: greeting / username, subscriptions, bookmarks list
+- [x] AO3L-4 (9e447d4) `src/sources/ao3/parsers/account.ts`: greeting / username, subscriptions, bookmarks list
       (reuse the blurb parser), readings (update-available and to-read flags), comment threads, the
       subscription id from the work page's subscribe form.
-- [x] AO3L-5 (@H; no list chip: Marked for Later is a screen, and "(Update available.)" is shown there, not yet an update signal) Library sync, scoped to source `ao3` only (never touches FFN flags): subscriptions →
+- [x] AO3L-5 (9e447d4; no list chip: Marked for Later is a screen, and "(Update available.)" is shown there, not yet an update signal) Library sync, scoped to source `ao3` only (never touches FFN flags): subscriptions →
       Follows; AO3 bookmarks → Favorites; Marked for Later → a list chip; history "(Update
       available.)" → an extra update signal.
 - [x] AO3L-6 (c40019d) Logged-in update checks: the id search includes restricted works; **background work
@@ -119,7 +119,7 @@ Restricted works show "Log in to AO3 to read this" with only **Open on AO3**
       mark the copy stale for the next user-visible open. Built: the existing guards now see the
       real session (no background auto-download while logged in; restricted works probed only
       while logged in); works seen locked in listings are fetched once logged in.
-- [x] AO3L-7 (@H) UI: ~~restricted Empty state gets **Log in to AO3**~~ (done c40019d, retries by itself once logged in); story page heart = kudos (works as a
+- [x] AO3L-7 (9e447d4) UI: ~~restricted Empty state gets **Log in to AO3**~~ (done c40019d, retries by itself once logged in); story page heart = kudos (works as a
       guest), bell = Subscribe; ⋯ **Bookmark on AO3…** (form sheet), **Mark for later**; reader end
       actions ♥ Kudos + Comment; `src/app/comments/[key].tsx` (generic) + `src/components/CommentCompose.tsx`;
       `src/app/account/[source].tsx` (FFN account sections move there, inline while FFN is the only
@@ -206,9 +206,9 @@ retried; sync scoped to `ao3`; no background work-page fetches while logged in; 
 `isChallengeDoc` / `isChallengeResponse` for AO3 (every AO3 page loads Cloudflare's passive script).
 
 ### tests
-- [x] AO3L-T1 (@H, `tests/ao3-account.test.ts`) Parsers for subscriptions, readings (flags), bookmarks, comments; ~~greeting gives the username~~ (done c40019d, `tests/ao3-session.test.ts`).
-- [x] AO3L-T2 (@H) ~~Token fetched before every POST (spy order)~~ (logout: done c40019d); a 422 kudos message shown verbatim; a POST never retried.
-- [x] AO3L-T3 (@H) Syncing AO3 doesn't change FFN `followed` / `favorited`, and the reverse.
+- [x] AO3L-T1 (9e447d4, `tests/ao3-account.test.ts`) Parsers for subscriptions, readings (flags), bookmarks, comments; ~~greeting gives the username~~ (done c40019d, `tests/ao3-session.test.ts`).
+- [x] AO3L-T2 (9e447d4) ~~Token fetched before every POST (spy order)~~ (logout: done c40019d); a 422 kudos message shown verbatim; a POST never retried.
+- [x] AO3L-T3 (9e447d4) Syncing AO3 doesn't change FFN `followed` / `favorited`, and the reverse.
 - [x] AO3L-T4 (c40019d) Logged in, a background update run requests no `/works/\d+(/chapters/\d+)?` URL.
 - [x] AO3L-T5 (c40019d) Logout checks both stores (`tests/ao3-signin-screen.test.tsx`, mocked WebView).
 
