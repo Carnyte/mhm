@@ -23,6 +23,7 @@ import { parseNavigate, type Ao3Navigate } from './parsers/navigate';
 import { parseSeries, type Ao3Series } from './parsers/series';
 import { parseWorkPage, type Ao3WorkPage } from './parsers/work';
 import { noteMine } from './mine';
+import { noteSkin } from './skins';
 import { noteAo3Page, subscribeAo3Session } from './session';
 import {
   AO3_ORIGIN,
@@ -193,6 +194,7 @@ export async function fetchWorkPage(id: string, opts: Ao3RequestOpts & { chapter
     case 'work':
       if (!page.meta.id) page.meta.id = id;
       noteMine(id, page.account);
+      noteSkin(id, page.skin);
       remember(url, page);
       // The first chapter's page is also what /works/ID shows: remember it under both.
       if (!opts.chapterId && !opts.full && page.chapters[0]?.id) remember(workPageUrl(id, page.chapters[0].id), page);

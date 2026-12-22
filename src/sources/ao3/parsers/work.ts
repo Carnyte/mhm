@@ -64,6 +64,8 @@ export interface Ao3WorkPage {
   guestComments: boolean;
   /** What the page shows a logged-in user about themselves (empty for visitors). */
   account: Ao3WorkAccount;
+  /** The creator's style for the work (its "work skin"), as the page has it. */
+  skin?: string;
 }
 
 export type Ao3Page = Ao3WorkPage | { kind: 'adult'; workId?: string } | { kind: 'login'; restricted: boolean } | { kind: 'unknown' };
@@ -160,6 +162,15 @@ function workIdOf(root: El): string | undefined {
   return kudo && /^\d+$/.test(kudo) ? kudo : undefined;
 }
 
+/** The CSS in the <style>s AO3 puts in #work-skin, before the text (#workskin). */
+function skinOf(root: El): string | undefined {
+  const css = root
+    .querySelectorAll('#work-skin > style')
+    .map((s) => s.rawText)
+    .join('\n');
+  return css.trim() || undefined;
+}
+
 export function parseWorkPage(html: string): Ao3Page {
   const root = parseHtml(html);
   const meta = root.querySelector('dl.work.meta');
@@ -235,5 +246,6 @@ export function parseWorkPage(html: string): Ao3Page {
     guestComments:
       !!root.querySelector('form.new_comment input[name="comment[name]"]') || /All fields are required/.test(text(root.querySelector('form.new_comment'))),
     account: parseWorkAccount(root),
+    skin: skinOf(root),
   };
 }

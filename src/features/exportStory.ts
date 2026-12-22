@@ -15,6 +15,7 @@ import { libraryStore, type LibraryStory } from '../state/library';
 import { errorMessage, formatDate, formatFull } from '../utils/format';
 import { downloadStory } from './downloads';
 import { importedCover, importedPicture } from './importFiles';
+import { hasPictures, savedPicture, swapPictures } from './pictures';
 
 /** Whether a story has text on this device to export. */
 export const canExport = (s: LibraryStory | undefined): boolean => !!s && (s.source === 'local' || !!s.downloaded);
@@ -56,11 +57,23 @@ export function epubStory(s: LibraryStory, saved: number[], cover?: EpubPicture)
   };
 }
 
+/** Numbers of web pictures start here (an imported book never has this many). */
+const WEB_FROM = 500_000;
+
+/** Points the web pictures that are on the device at their files; the others stay links. */
+async function withSaved(key: StoryKey, html: string, numberOf: (src: string) => number): Promise<string> {
+  const here = await hasPictures(key, html);
+  return here.size ? swapPictures(html, (src) => (here.has(src) ? `ficshelf-img:${numberOf(src)}` : undefined)) : html;
+}
+
 /** The story's EPUB as bytes, from the chapters saved on this device (`saved`, in order). */
 export async function makeEpub(key: StoryKey, saved: number[]): Promise<Uint8Array> {
   const s = libraryStore.get().stories[key];
   if (!s || !saved.length) throw new Error('There’s no text of this story on this device to export.');
   const titles = infoFromLibrary(s).chapterList;
+  // Web pictures saved with the download go in like a book's own, numbered after any of those.
+  const web: string[] = [];
+  const numberOf = (src: string) => (web.includes(src) ? web.indexOf(src) : web.push(src) - 1) + WEB_FROM;
   return writeEpub(
     epubStory(s, saved, await importedCover(s)),
     saved.length,
@@ -68,10 +81,10 @@ export async function makeEpub(key: StoryKey, saved: number[]): Promise<Uint8Arr
       const html = await chapterStore.get(key, saved[i]);
       // Listed as saved a moment ago: better no file than one with a chapter silently missing.
       if (!html) throw new Error(`Chapter ${saved[i]} couldn’t be read. Try again.`);
-      return { title: titles.find((c) => c.number === saved[i])?.title || `Chapter ${saved[i]}`, html };
+      return { title: titles.find((c) => c.number === saved[i])?.title || `Chapter ${saved[i]}`, html: await withSaved(key, html, numberOf) };
     },
     {
-      picture: (n) => importedPicture(key, n),
+      picture: (n) => (n >= WEB_FROM ? savedPicture(key, web[n - WEB_FROM]) : importedPicture(key, n)),
       // Lets the screen draw between chapters.
       onChapter: () => new Promise((r) => setTimeout(r, 0)),
     },

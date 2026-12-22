@@ -72,7 +72,9 @@ Native, so it runs in Node tests. Full map: `docs/codebase_map.md`; data: `docs/
   starts (visible browser, human pace ≥ 4 s, ≤ 200 chapters a run, stop rules; `docs/clipping/p-clip2.md` §4a), and in P-CLIP3 background jobs the user starts (hidden in-app browser while the app is open, same pace and stop rules, ≤ 2000 chapters a job; `docs/clipping/README.md` §4b). No crawling, no prefetching listings or
   libraries, no background bulk downloads. Every request goes through `src/net/http.ts` /
   `src/net/httpCore.ts` `POLICIES` (one request in flight per host, minimum gaps, 429 / Retry-After
-  honoured, rest after any 5xx, GET retried once, POST never). Live checks are budgeted (AO3: 5
+  honoured, rest after any 5xx, GET retried once, POST never). One exception: a downloaded story's
+  pictures on other hosts (`src/features/pictures.ts`), only for a download the user tapped, one at a
+  time with a pause, never AO3's own host. Live checks are budgeted (AO3: 5
   requests, 3 s apart).
 - **R-5 Never get around access control**: paywalls, restricted works, a site's one-time tickets
   or signed URLs, mature gates, `/cdn-cgi/` links. If the auto-mode classifier denies an action,

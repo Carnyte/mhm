@@ -9,7 +9,8 @@
 - No server "HD" voices; lock-screen next / previous paragraph via ±10 s (expo-audio has no next / previous track); "play over other audio" has no lock-screen controls.
 - New-chapter checks only at launch, foreground and iOS background windows (no push).
 - Forum posting, publishing and account settings use FFN's own pages in the in-app browser.
-- AO3: a sync reads at most 20 pages per list; Marked for Later needs history on in AO3's preferences; reading doesn't add hits; work skins not applied.
+- AO3: a sync reads at most 20 pages per list; Marked for Later needs history on in AO3's preferences; reading doesn't add hits; a creator's
+  style is off until switched on per work, without its web pictures, and may not suit dark pages.
 - Imported stories exist only on the phone (not in backups; deleting the app erases them): Export as
   EPUB keeps a copy; no link import from other sites; Wattpad files import as local; web pictures in imported pages not shown.
 - The in-app browser's open mode (Clip) takes https pages only; Clip keeps text only, one page per tap, and

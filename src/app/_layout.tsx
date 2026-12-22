@@ -14,6 +14,7 @@ import { SheetHost } from '../components/Sheet';
 import { WhatsNewSheet } from '../components/WhatsNewSheet';
 import { migrationStatus } from '../db/kv';
 import { sweepImports } from '../features/importFiles';
+import { sweepPictures } from '../features/pictures';
 import { checkForUpdates, configureBackgroundChecks, dueSources } from '../features/updates';
 import { bridge } from '../net/bridge';
 import { BridgeHost } from '../net/BridgeHost';
@@ -69,6 +70,7 @@ function useImportSweep(enabled: boolean) {
   useEffect(() => {
     if (Platform.OS === 'web' || !enabled) return;
     sweepImports().catch(() => {});
+    sweepPictures();
   }, [enabled]);
 }
 

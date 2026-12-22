@@ -76,6 +76,8 @@ export interface SourceUi {
   authorRoute(a: { id: number | string; name?: string }): RouteHref | null;
   /** The screen for a page of the site the app has no screen for, or null to open it in Safari. */
   webRoute(url: string): RouteHref | null;
+  /** The creator's own style for the story's text (made safe), when it has one, and whether it's shown. */
+  creatorStyle?(s: Pick<StoryInfo, 'remoteId'>): { css: string; on: boolean } | null;
   /** A page of the site opened in the app with the user's login, or null when not logged in. */
   signedInRoute?(url: string): RouteHref | null;
   /** Where tapping the fandom on the story page goes. */

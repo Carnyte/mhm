@@ -332,6 +332,8 @@ export interface Source {
   getChapter(remoteId: string, ch: ChapterInfo, o?: FetchOpts): Promise<ChapterContent>;
   /** Every chapter in as few requests as the site allows (AO3's official HTML download). */
   downloadAll?(remoteId: string, onChapter: (c: ChapterContent) => Promise<void>, o?: DownloadOpts): Promise<StoryInfo>;
+  /** The story's download was removed: what the source kept with it can go. */
+  forgetDownload?(remoteId: string): void;
   checkUpdates?(stories: LibraryStory[], o?: UpdateCheckOpts): Promise<UpdateResult[]>;
   search?(q: SearchQuery, page: number, o?: FetchOpts): Promise<{ items: StoryMeta[]; lastPage: number; total?: string }>;
   session?: SourceSession;

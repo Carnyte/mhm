@@ -13,6 +13,7 @@ import { errorMessage } from '../utils/format';
 import { applyChapterIds, chapterIdsOf } from './chapterIds';
 import { fetchChapter, renderChapter } from './chapters';
 import { removeImportFiles } from './importFiles';
+import { removePictures, savePictures } from './pictures';
 
 export interface DownloadJob {
   key: StoryKey;
@@ -171,7 +172,11 @@ async function downloadWhole(story: AnyStory, src: Source, opts: DownloadStoryOp
       downloadedChapters,
       ...(info.version && !upToDate ? { downloadedVersion: info.version } : {}),
     });
-    if (!opts.quiet) toast(upToDate ? `“${title}” is already up to date` : `Downloaded “${title}”`, 'success');
+    // The text is safe on the device; its pictures follow (only for a download the user asked for).
+    const pictures = opts.quiet ? { saved: 0, failed: 0 } : await savePictures(key, run.active);
+    if (!run.active()) throw cancelled();
+    const lost = pictures.failed ? `. ${pictures.failed} picture${pictures.failed === 1 ? '' : 's'} couldn’t be saved and still need${pictures.failed === 1 ? 's' : ''} a connection` : '';
+    if (!opts.quiet) toast((upToDate ? `“${title}” is already up to date` : `Downloaded “${title}”`) + lost, 'success');
   } catch (e) {
     patchStory(key, { downloadedChapters: await chapterStore.list(key) });
     if (!opts.quiet && (e as Error).name !== 'AbortError') toast(`Download stopped: ${errorMessage(e)}`, 'error');
@@ -197,6 +202,8 @@ export async function removeDownload(key: StoryKey) {
   if (sourceOf(key).transport === 'local') return;
   cancelDownload(key);
   await chapterStore.remove(key);
+  removePictures(key);
+  sourceOf(key).forgetDownload?.(splitKey(key).remoteId);
   const lib = libraryStore.get().stories[key];
   patchStory(key, { downloaded: false, downloadedChapters: [], ...(lib ? dropImportedCopy(lib) : {}) });
   toast('Download removed');
@@ -207,7 +214,10 @@ export async function removeAllDownloads() {
   await chapterStore.removeAll('local:');
   for (const s of Object.values(libraryStore.get().stories)) {
     if (s.source === 'local') continue;
-    if (s.downloaded || s.downloadedChapters?.length) patchStory(s.key, { downloaded: false, downloadedChapters: [], ...dropImportedCopy(s) });
+    if (!s.downloaded && !s.downloadedChapters?.length) continue;
+    removePictures(s.key);
+    sourceOf(s.key).forgetDownload?.(s.remoteId);
+    patchStory(s.key, { downloaded: false, downloadedChapters: [], ...dropImportedCopy(s) });
   }
 }
 

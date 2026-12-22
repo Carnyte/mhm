@@ -54,7 +54,8 @@ jest.mock('../src/ffn/api', () => ({
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import ReaderScreen from '../src/app/read/[id]';
 import { libraryStore, upsertStory } from '../src/state/library';
-import { DEFAULT_READER, updateSettings } from '../src/state/settings';
+import { noteSkin, setSkinOn } from '../src/sources/ao3/skins';
+import { DEFAULT_READER, updateSettings, updateSource } from '../src/state/settings';
 
 jest.setTimeout(30_000);
 
@@ -133,5 +134,28 @@ describe('leaving the reader before the chapter is there', () => {
     post({ type: 'progress', p: 0.8, page: null });
     act(() => tree.unmount());
     expect(story()).toMatchObject({ lastChapter: 3, lastProgress: 0.8, chapterProgress: { 3: 0.8 } });
+  });
+});
+
+describe('switching the creator’s style on while reading (AO3)', () => {
+  it('builds the page again at the same place', async () => {
+    updateSource('ao3', { askAdult: false });
+    upsertStory({ key: 'ao3:5', source: 'ao3', remoteId: '5', title: 'Work', summary: '', genres: [], chapters: 1, words: 9, stats: {}, complete: true, inLibrary: false, addedAt: 1 } as never, { inLibrary: true, downloaded: true });
+    chapterRows.set('ao3:5#1', { html: '<p class="txt">x</p>' });
+    noteSkin('5', '#workskin .txt{color:#123}');
+    mockParams.current = { id: 'ao3:5', ch: '1' };
+    await act(async () => {
+      tree = create(<ReaderScreen />);
+    });
+    await settle();
+    expect(mockWeb.props!.source.html).not.toContain('color:#123');
+    post({ type: 'ready' });
+    post({ type: 'progress', p: 0.42, page: null });
+    act(() => setSkinOn('5', true));
+    await settle();
+    expect(mockWeb.props!.source.html).toContain('#text .txt{color:#123}');
+    expect(mockWeb.props!.source.html).toContain('"progress":0.42');
+    act(() => tree.unmount());
+    expect(libraryStore.get().stories['ao3:5']).toMatchObject({ lastProgress: 0.42 });
   });
 });

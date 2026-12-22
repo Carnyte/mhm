@@ -65,6 +65,8 @@ export interface SourceSettings {
    * are `AppSettings.excludedFandoms`, where older builds read them.
    */
   hiddenFandoms?: string[];
+  /** AO3: save a story's pictures when it's downloaded (on unless turned off). */
+  savePictures?: boolean;
   /** Imported files: keep a copy of each original file next to the story (on unless turned off). */
   keepOriginals?: boolean;
   /** Imported files: the one-time notice before the first "Clip this page" was shown. */

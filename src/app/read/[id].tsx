@@ -23,16 +23,19 @@ import { openReaderLink, openStory, readerMenu, storyUrl } from '../../features/
 import { fetchChapter, fetchStory, getSavedChapter, prefetchChapter, renderChapter, saveChapter, usableSavedChapter } from '../../features/chapters';
 import { keyFromParam, type StoryKey } from '../../sources/keys';
 import { infoFromLibrary } from '../../sources/meta';
+import { siteChanges } from '../../sources/changes';
 import { sourceOf } from '../../sources/registry';
 import type { ChapterContent, StoryInfo } from '../../sources/types';
 import { uiOf } from '../../sources/ui';
 import { addBookmark, libraryStore, patchStory, recordReading, useLibraryStory } from '../../state/library';
 import { lookOf, useLook, useSettings } from '../../state/settings';
+import { useStore } from '../../state/store';
 import { KindleBottomPanel, KindleFooter, KindleTextSheet, KindleTopBar, placeAt } from '../../components/kindle/ReaderChrome';
 import { useReaderTheme } from '../../theme';
 import { buildReaderHtml, readerCssVars, startsWithHeading } from '../../reader/template';
 import { withBookImages } from '../../reader/images';
 import { chapterImages } from '../../features/importFiles';
+import { savedPictures, swapPictures } from '../../features/pictures';
 import { ReaderSettingsPanel as SettingsPanel } from '../../components/ReaderSettingsPanel';
 import { countWords, htmlToText, readingTime } from '../../utils/format';
 import { onChapterRemap } from '../../features/chapterIds';
@@ -48,12 +51,15 @@ interface Loaded {
   offline: boolean;
   /** An imported chapter's pictures, as data: URIs by number (see src/reader/images.ts). */
   images?: Record<number, string>;
+  /** Pictures from the web saved with the download, as data: URIs by address. */
+  pictures?: Record<string, string>;
 }
 
 async function loadChapter(key: StoryKey, chapter: number): Promise<Loaded> {
   const loaded = await loadText(key, chapter);
   // Pictures from an imported file are read from its folder now (the page can't reach them).
   if (loaded.html.includes('ficshelf-img:')) loaded.images = await chapterImages(key, loaded.html);
+  loaded.pictures = await savedPictures(key, loaded.html);
   return loaded;
 }
 
@@ -295,6 +301,18 @@ export default function ReaderScreen() {
   const source = key ? sourceOf(key) : undefined;
   const slots = useMemo(() => (data ? uiOf(data.story.key).readerActions(data.story, chapter, { content: data.content }) : undefined), [data, chapter]);
 
+  // The creator's own style (AO3), while it's switched on for this story.
+  useStore(siteChanges);
+  const creator = data ? uiOf(data.story.key).creatorStyle?.(data.story) : null;
+  const style = creator?.on ? creator.css : undefined;
+  const styleRef = useRef(style);
+  useEffect(() => {
+    if (styleRef.current === style) return;
+    styleRef.current = style;
+    // Switched while reading: the page is built again, at the place being read.
+    if (pageReady.current) rebuildPage();
+  }, [style, rebuildPage]);
+
   const html = useMemo(() => {
     if (!data) return '';
     const ch = data.story.chapterList.find((c) => c.number === chapter);
@@ -303,7 +321,7 @@ export default function ReaderScreen() {
     const ownHeading = imported && data.story.chapters > 1 && startsWithHeading(data.html);
     return buildReaderHtml(
       {
-        html: withBookImages(segmentedHtml, data.images, { webImages: !source?.reader.csp }),
+        html: withBookImages(data.pictures ? swapPictures(segmentedHtml, (src) => data.pictures?.[src]) : segmentedHtml, data.images, { webImages: !source?.reader.csp }),
         title: data.story.title,
         // Kindle-style: the page shows "CHAPTER 4" over the chapter's own title (said once).
         chapterTitle: kindle
@@ -324,6 +342,7 @@ export default function ReaderScreen() {
         kindle,
         ownHeading,
         numbered: !imported,
+        creatorCss: style,
       },
       settings,
       theme,
@@ -331,7 +350,7 @@ export default function ReaderScreen() {
     // Settings changes are applied live via __apply; only rebuild for new content (or a page
     // that has to be rebuilt, see rebuildPage).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, chapter, segmentedHtml, rebuilt, kindle, openAtEnd]);
+  }, [data, chapter, segmentedHtml, rebuilt, kindle, openAtEnd, style]);
 
   const goChapter = (n: number, atEnd = false) => {
     if (!data || n < 1 || n > data.story.chapters) return;

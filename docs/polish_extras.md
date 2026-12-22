@@ -25,10 +25,14 @@ Quality-of-life items from the design that the user hasn't asked for yet.
 - [ ] POL-2 "Find on another site": search other sources by title + author; on confirmation move
       reading progress, mapping chapters by title then number (reuse `mapChaptersByTitle` from
       `src/features/imports.ts` and `remapStoryState` from `src/sources/remap.ts`).
-- [ ] POL-3 AO3 creator's style (work skins) toggle: fetch the skin `<style>` from
+- [x] POL-3 (2026-12-22; read from the page being shown, `#work-skin > style`, no extra request;
+      rebuilt by `src/reader/creatorStyle.ts` under `#text`; per work, off until switched on in the
+      reader's ⋯ menu; kv `skin:ao3:<id>`, written only when on or downloaded) AO3 creator's style (work skins) toggle: fetch the skin `<style>` from
       `?view_full_work=true` when turned on for a work; sanitize the CSS (scope under `#workskin`;
       drop `url()`, `@import`, `position: fixed`, `expression()`); store it with the download.
-- [ ] POL-4 Optional offline images: at download time save AO3 / Wattpad chapter images
+- [x] POL-4 (2026-12-22; `src/features/pictures.ts`, files in Documents/pictures/<story>/<hash>.<type>,
+      no stored field; the saved HTML keeps its links; on by default, Settings → Sources; Wattpad not
+      built) Optional offline images: at download time save AO3 / Wattpad chapter images
       (img.wattpad.com is public; AO3 images are on arbitrary hosts) into a per-story folder as
       `img/<n>.<ext>`, swapped in as `data:` URIs like imports; cap 5 MB each.
 - [ ] POL-5 Clean-up migration: stop writing legacy `Collection.storyIds` / `Bookmark.storyId`, drop

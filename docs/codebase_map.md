@@ -57,6 +57,8 @@
 
 **`src/db/`**: `kv.ts` (SQLite; `docs/database_schema.md` §5.6), `kv.web.ts` (localStorage stand-in, chapters under `ficshelf:ch:<StoryKey>:<n>`), `migrations/index.ts` (`SyncDb`, `MigrationEnv`, `MigrationResult`, `SCHEMA_SQL`, `SCHEMA_VERSION = 2`, `schemaVersion`, `runMigrations`), `migrations/v2.ts` (pure idempotent transforms: `normalizeStory`, `normalizeLocal`, `mergeStory`, `normalizeAuthor`, `mergeAuthor`, `bookmarksV2`, `collectionsV2`, `positionsV2`, `searchesV2`, `pinsV2`, `settingsV2`, `moveLegacy`, `migrateV2`, `drainLegacy`, `MigrationError`).
 
+**Pictures and creators' styles**: `src/features/pictures.ts` (`savePictures`, `savedPictures`, `swapPictures`, `sweepPictures`), `src/reader/creatorStyle.ts` (`creatorCss`: rebuilds untrusted CSS), `src/sources/ao3/skins.ts`; `SourceUi.creatorStyle`, `Source.forgetDownload`.
+
 **EPUB export**: `src/import/exportEpub.ts` (`writeEpub`, `chapterBody`), `src/import/zipWrite.ts` (`ZipWriter`), `src/features/exportStory.ts`.
 
 **Search across sites (POL-1)**: `src/components/AllSearch.tsx`; `Source.search` on FanFiction.net and AO3; `hidesFandom` in `settings.ts`; `searchScope` may be `'all'`.

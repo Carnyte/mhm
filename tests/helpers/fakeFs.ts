@@ -8,7 +8,13 @@ const dirs: Set<string> = (g.__fakeDirs ??= new Set());
 /** Modification times (ms) by path; unset means "now". */
 export const times: Map<string, number> = (g.__fakeTimes ??= new Map());
 
+/** Files on the web, by address, for File.downloadFileAsync; `asked` lists what was fetched. */
+export const web: Map<string, Uint8Array> = ((globalThis as { __fakeWeb?: Map<string, Uint8Array> }).__fakeWeb ??= new Map());
+export const asked: string[] = ((globalThis as { __fakeAsked?: string[] }).__fakeAsked ??= []);
+
 export function reset() {
+  web.clear();
+  asked.length = 0;
   files.clear();
   dirs.clear();
   times.clear();
@@ -71,6 +77,13 @@ export function fsModule() {
     }
     get creationTime() {
       return this.modificationTime;
+    }
+    static async downloadFileAsync(url: string, dest: File) {
+      asked.push(url);
+      const b = web.get(url);
+      if (!b) throw new Error(`404: ${url}`);
+      files.set(dest.path, b);
+      return dest;
     }
     create(o: { intermediates?: boolean; overwrite?: boolean } = {}) {
       if (files.has(this.path) && !o.overwrite) throw new Error(`exists: ${this.path}`);

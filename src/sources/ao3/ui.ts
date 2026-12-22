@@ -12,6 +12,7 @@ import type { SourceUi } from '../ui';
 import { giveKudos, hasKudos, isSubscribed, openBookmarkForm, openComments, saveForLater, toggleSubscription } from './actions';
 import { NO_WARNING, isAdultRating, ratingShort } from './constants';
 import { getAo3Session } from './session';
+import { setSkinOn, skinOf } from './skins';
 import { AO3_ORIGIN, splitAuthorId, workUrl } from './urls';
 
 const openOnAo3 = (url: string): SheetAction => ({ label: 'Open on AO3', icon: 'globe-outline', onPress: () => Linking.openURL(url).catch(() => {}) });
@@ -122,8 +123,12 @@ export const ao3Ui: SourceUi = {
 
   readerActions: (s, chapter, ctx) => {
     const id = ctx.content?.remoteId ?? s.chapterList.find((c) => c.number === chapter)?.remoteId;
+    const skin = skinOf(s.remoteId);
     return {
       menu: [
+        ...(skin
+          ? [{ label: skin.on ? 'Hide the creator’s style' : 'Show the creator’s style', icon: 'color-palette-outline' as const, onPress: () => setSkinOn(s.remoteId, !skin.on) }]
+          : []),
         { label: 'Leave kudos', icon: 'heart-outline', onPress: () => giveKudos(s) },
         { label: 'Comments', icon: 'chatbubbles-outline', onPress: () => openComments(s, chapter, { cid: id }) },
         subscription(s),
@@ -148,6 +153,8 @@ export const ao3Ui: SourceUi = {
 
   // AO3 pages the app has no screen for open in Safari.
   webRoute: () => null,
+
+  creatorStyle: (s) => skinOf(s.remoteId),
 
   signedInRoute: (url) =>
     getAo3Session().loggedIn && url.startsWith(`${AO3_ORIGIN}/`)

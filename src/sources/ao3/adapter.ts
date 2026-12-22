@@ -46,6 +46,7 @@ import type { Ao3Navigate } from './parsers/navigate';
 import type { Ao3Series } from './parsers/series';
 import type { Ao3Chapter, Ao3WorkPage } from './parsers/work';
 import { getAo3Session, subscribeAo3Session } from './session';
+import { dropSkin, keepSkin } from './skins';
 import { AO3_ORIGIN, parseAo3Link, workUrl, type Ao3Filters, type Ao3Search } from './urls';
 
 export const AO3_BASE_URL = AO3_ORIGIN + '/';
@@ -448,7 +449,12 @@ export const ao3Source: Source = {
   webUrl: (remoteId, ch) => workUrl(remoteId, ch?.remoteId),
   getStory,
   getChapter,
-  downloadAll,
+  downloadAll: async (id, onChapter, o) => {
+    const info = await downloadAll(id, onChapter, o);
+    keepSkin(id);
+    return info;
+  },
+  forgetDownload: dropSkin,
   checkUpdates,
   search: async (q, page, o) => {
     const r = await searchWorks({ ...(q as Ao3Search), query: q.text || (q as Ao3Search).query }, page, o);

@@ -15,6 +15,7 @@ import { deleteSnapshot, httpCache, snapshotInfo } from '../db/kv';
 import { CLIP_BATCHES, CLIP_PACES, MAX_CLIP_RUN, type ClipPace } from '../features/clipPace';
 import { downloadedBytes, removeAllDownloads } from '../features/downloads';
 import { importFilesBytes } from '../features/importFiles';
+import { picturesBytes } from '../features/pictures';
 import { pickStoryFiles } from '../features/importPicker';
 import { configureBackgroundChecks, requestNotificationPermission } from '../features/updates';
 import { LANGUAGES, RATINGS, SORTS } from '../ffn/constants';
@@ -43,7 +44,7 @@ export default function SettingsScreen() {
   const ao3 = s.sources.ao3;
 
   useEffect(() => {
-    downloadedBytes().then(setBytes).catch(() => setBytes(0));
+    downloadedBytes().then((n) => setBytes(n + picturesBytes())).catch(() => setBytes(0));
   }, []);
 
   // Imported stories' space: their saved text plus their files (originals, covers, pictures).
@@ -151,6 +152,13 @@ export default function SettingsScreen() {
             title="Ask before showing adult works"
             subtitle="Mature, Explicit and Not Rated works"
             right={<Switch value={ao3.askAdult !== false} onValueChange={(v) => updateSource('ao3', { askAdult: v })} />}
+          />
+        )}
+        {ao3.enabled && (
+          <Row
+            title="Save pictures with downloads"
+            subtitle="Pictures in AO3 works, for reading offline"
+            right={<Switch value={ao3.savePictures !== false} onValueChange={(v) => updateSource('ao3', { savePictures: v })} accessibilityLabel="Save pictures with downloads" />}
           />
         )}
         {ao3.enabled && (
@@ -324,7 +332,7 @@ export default function SettingsScreen() {
           destructive
           onPress={() =>
             confirm('Delete all downloads?', 'Downloaded chapters will be removed from this device. Imported stories stay.', () =>
-              removeAllDownloads().then(() => downloadedBytes().then(setBytes)),
+              removeAllDownloads().then(() => downloadedBytes().then((n) => setBytes(n + picturesBytes()))),
             )
           }
         />

@@ -29,6 +29,7 @@ Nothing native can be verified in the container: say what still needs a device t
 ---
 
 ### 8.2 Test files (51) and counts at `5cc19e8`
+Added with pictures and creators' styles (85 files, 1433 tests): creator-style 18 (attack cases, idempotent, stored only when on or downloaded), pictures 6 (`fakeFs` `web` / `asked`: which hosts, once each, not in the background, cancel, sweep), reader-place +1 (a style switched on keeps the place).
 Added with EPUB export (83 files, 1408 tests): export-epub 12 (round trip through the importer, layout, well-formed XML with `helpers/xml.ts`, old HTML to XHTML, missing chapters).
 Added with the all-sites search (82 files, 1396 tests): all-search.tsx 5 (one request per site, on submit only; sections, failures, hidden fandoms).
 Added with replies (81 files, 1391 tests): ao3-social-screens +1 (answering in the app), new chapters from the user's lists.

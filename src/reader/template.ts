@@ -42,6 +42,8 @@ export interface ReaderPayload {
    * the numbers the book's titles carry.
    */
   numbered?: boolean;
+  /** The creator's style for the text, already made safe (src/reader/creatorStyle.ts). */
+  creatorCss?: string;
 }
 
 const NUMBER_WORDS = 'one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred';
@@ -175,7 +177,8 @@ body.paged.turning #cols{transition:transform .2s cubic-bezier(.2,.7,.3,1);}
 body.paged #text img{max-height:calc(100vh - 160px);object-fit:contain;break-inside:avoid;}
 body.paged #text h1,body.paged #text h2,body.paged #text h3,body.paged .hd{break-after:avoid;}
 body.paged .hd,body.paged #text,body.paged .end{padding:0 var(--margin);max-width:calc(100% - 2*var(--margin));}
-${p.kindle ? KINDLE_CSS : ''}</style></head>
+${p.kindle ? KINDLE_CSS : ''}</style>${p.creatorCss ? `<style>#text{position:relative;}
+${p.creatorCss}</style>` : ''}</head>
 <body class="${[s.paged && 'paged', p.kindle && 'kindle'].filter(Boolean).join(' ')}"><div id="wrap"><div id="cols">
 ${p.kindle ? (p.ownHeading ? '' : `<div class="hd">${kindleHeading(p)}</div>`) : `<div class="hd"><div class="story">${esc(p.storyTitle)}</div>${p.ownHeading ? '' : `<h1>${esc(p.chapterTitle)}</h1>`}</div>`}
 <div id="text">${p.html}</div>
