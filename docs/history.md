@@ -115,6 +115,7 @@ every open question with its default. The user's next install is T2 (prebuild) b
 | 2026-12-21 | e117b05 | Reliability pass at the user's request ("improve everything by 100000000x"): saved places, cancelling downloads, damaged records, restoring backups, very deep pages, cover band. No new features |
 | 2026-12-22 | — | The user chose what's next (asked with options): "Finish AO3 comments", "Search all sites at once" (POL-1), "Export stories as EPUB" (IMPX-1, for downloaded, imported and clipped stories: OQ-6 answered yes), "Offline pictures and AO3 styles" (POL-4, POL-3); and one install on their iPhone from here "when the new work is done" |
 | 2026-12-22 | 9e447d4 | Rest of P6 at the user's request ("keep working on this"): kudos, comments, subscriptions, bookmarks, Marked for Later, history, library sync |
+| 2026-12-22 | d8fd2dc, e99452d, 4b33bf5, f978d3f | The four things the user chose: AO3 replies, search across sites, EPUB export, offline pictures and creators' styles; installed on the phone the same day |
 
 ---
 

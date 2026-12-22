@@ -4,15 +4,17 @@
 > Rewrite this file at every wrap-up (`AGENT_ROOT.md`, Session Wrap-Up Protocol).
 
 **Updated**: 2026-12-22 · **Branch**: `claude/ficshelf-fanfiction-app` (repo root = the app)
-**Last code commit**: `9e447d4` rest of P6 ("Leave kudos, comment, subscribe and bookmark on AO3 from the
-app"). Before it: `e117b05` reliability pass (this one is on the phone).
+**Last code commit**: `f978d3f` pictures and creators' styles. Before it, all 2026-12-22: `4b33bf5` EPUB
+export, `e99452d` search across sites, `d8fd2dc` AO3 replies, `9e447d4` rest of P6.
 
 ## State
-- **On the phone since 2026-12-21 (Mac's local date)**: a Release build at `db84904`, installed over the old copy from
-  the user's Mac through Remote Control (opens and keeps running; nothing in it tried by the user
-  yet). The free profile lasts 7 days: reinstall by about 2026-12-28.
-- `9e447d4` is pushed and ready to install (T1, JavaScript only, **no prebuild**), **not on the phone yet**.
-  Nothing half-done.
+- **On the phone since 2026-12-22**: a Release build at `f978d3f`, installed over the old copy from the
+  user's Mac through Remote Control (opens and keeps running; nothing in it tried by the user yet).
+  The free profile was made 2026-12-21 and lasts 7 days: reinstall by about 2026-12-28. Nothing half-done.
+- **What the user chose to build** (2026-12-22, `docs/history.md`), all done, tests and headless
+  Chromium only: replies to AO3 comments in the app and new chapters noticed in the AO3 lists
+  (`docs/ao3.md`); Search → All (POL-1); Export as EPUB (IMPX-1, EPUBCheck clean); pictures saved with
+  AO3 downloads (POL-4) and creators' styles in the reader (POL-3) (`docs/polish_extras.md`).
 - **Rest of P6** (user, 2026-12-22: "keep working on this"; `docs/ao3.md` §6 "as built"): kudos,
   Subscribe, comments, bookmark form, Mark for later, the user's lists as cards, sync into Follows /
   Favorites. Checked against otwarchive's source and synthetic pages only: **nothing was ever posted
@@ -50,9 +52,9 @@ app"). Before it: `e117b05` reliability pass (this one is on the phone).
   Tests + a headless Chromium run; **not yet on the phone**. Same stored number, no migration.
 - Still awaiting the user's phone reports on P-UI1 (Kindle look), EPUB reading EP-1..3,
   P-CLIP3 (BG-A1..A5) and P-CLIP2 (AC-A1..A6).
-- Checks at `9e447d4`: tsc clean · jest **81 suites, 1390 passed**, no todo · import corpus 305 · lint clean
-  (`check-keys: ok`) · iOS export bundles (~5.4 MB hbc) · web screenshots of the new AO3 screens (light /
-  dark, synthetic pages) looked right · expo-doctor 21/21 (last run
+- Checks at `f978d3f`: tsc clean · jest **85 suites, 1433 passed**, no todo · import corpus 305 · lint clean
+  (`check-keys: ok`) · iOS export bundles (~5.5 MB hbc) · screenshots of the new screens (synthetic pages)
+  looked right · expo-doctor 21/21 (last run
   2026-10-27) · clip-check 39/39 (last run at P-CLIP3, not affected).
 
 ## Next immediate task
@@ -67,19 +69,20 @@ app"). Before it: `e117b05` reliability pass (this one is on the phone).
    native requests (the screen then says "FicShelf's own requests don't carry the login yet"),
    Cloudflare checks on AO3's login page, AO3's logged-in markup differing from otwarchive's source
    (`parseGreeting`, `SESSION_SCRIPT`). If login fails, ask what the screen said.
-2. Install the new build (T1; the user may ask to have it done from here: Remote Control to their Mac,
-   `docs/user_and_install.md` last row) and ask them to try, once logged in (AO3L-A3, A4): Kudos on a
-   story they like, Subscribe (it shows under AO3 → Subscriptions), a comment, Marked for Later, and
-   Sync subscriptions and bookmarks. If something says AO3 "didn't say whether …", compare what AO3's
-   page really shows with `parseAnswer` / `docs/ao3.md` "as built". Possible next steps there: replies
-   in the app, "(Update available.)" as an update signal.
+2. Ask them to try, once logged in (AO3L-A3, A4): Kudos on a story they like, Subscribe (it shows under
+   AO3 → Subscriptions), a comment and a reply, Marked for Later, Sync subscriptions and bookmarks. If
+   something says AO3 "didn't say whether …", compare what AO3's page really shows with `parseAnswer` /
+   `docs/ao3.md` "as built". Without a login: Search → All; a story's ⋯ → Export as EPUB → Books; an AO3
+   work with pictures downloaded, then airplane mode; the reader's ⋯ → Show the creator's style.
 3. Phone reports on the Kindle look / EPUB / clipping come first whenever they arrive
    (`docs/ui_rules.md` §3a acceptance, `docs/reader.md` EP-A, `docs/clipping/*`).
 4. Wattpad (P4 / P7) stays on hold until the user says clipping is perfect.
 
 ## If the user just says "continue" or "build the next phase"
 - Phone results → fix those first.
-- P6 is built. Other phases still need the user's choice (AskUserQuestion, recommended first): P8 polish
+- P6 is built, and so are POL-1, 3, 4, 8 and IMPX-1. Left in P8: POL-2 (find on another site), POL-5
+  (clean-up migration), POL-6 (updates by day), POL-7; in P-IMPORT-X: IMPX-2 `.ficshelf` full backup
+  (prebuild), IMPX-3, IMPX-4. Other phases still need the user's choice (AskUserQuestion, recommended first): P8 polish
   (`docs/polish_extras.md`), P4 Wattpad (only once clipping is "perfect"; OQ-1), P-IMPORT-X /
   P-NOVELPIA (only on request).
 

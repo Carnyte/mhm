@@ -143,6 +143,7 @@ Update templates to send the user:
 | Build of `570b9ad` + expo-modules-jsi 57.1.3 (hand-installed) incl. Clip | "perfect it works perfectly now" (CLIP-A items not reported one by one) | 2026-10-27 |
 | P-CLIP2 automatic clipping | runs work; reported that new chapters showed on the story page only after reopening it; fixed with auto-reload for local stories + pull-to-refresh | 2026-10-27 |
 | Build of `db84904` (Kindle look, page mode, AO3 login, reliability pass) | installed over the old copy from the Mac by command line (`xcodebuild` Release, then `devicectl device install app`); opens and keeps running; features not tried yet. The first build failed with "No profiles … were found" until the user signed in again in Xcode → Settings → Apple Accounts | 2026-12-21 |
+| Build of `f978d3f` (AO3 social, search across sites, EPUB export, pictures and styles) | installed the same way (T1: pull, build, install; no prebuild, no sign-in needed); opens and keeps running; features not tried yet | 2026-12-22 |
 
 Ask about the speed fix, AO3, import and the individual Clip checks (CLIP-A1..A9, a site login
 surviving an app restart) when the user is next back.
