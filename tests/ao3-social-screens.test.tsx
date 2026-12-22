@@ -34,7 +34,7 @@ import { forgetMine } from '../src/sources/ao3/mine';
 import { resetAo3SessionState, setAo3LoggedIn } from '../src/sources/ao3/session';
 import { ao3Ui } from '../src/sources/ao3/ui';
 import type { StoryInfo } from '../src/sources/types';
-import { libraryStore } from '../src/state/library';
+import { libraryStore, newChapterCount } from '../src/state/library';
 import { mem } from './helpers/memoryKv';
 import { fixture, on, requests, resetFake } from './helpers/fakeAo3';
 
@@ -111,14 +111,36 @@ describe('comments', () => {
     expect(field('Comment').props.value).toBe('');
   });
 
-  it('replies on AO3’s own page inside the app, where the user is logged in', async () => {
+  it('answers a comment in the app, with a draft of its own', async () => {
     on(/show_comments=true/, fixture('comments.html'));
     await show(<CommentsScreen />, CH);
+    jest.useFakeTimers();
     act(() => tree.root.findAll((n) => n.props.label === 'More about ipsum’s comment')[0].props.onPress());
+    const actions = (showActions as jest.Mock).mock.calls[0][0];
+    expect(actions.map((a: { label: string }) => a.label)).toEqual(['Reply', 'Open on AO3', 'More by ipsum']);
+    act(() => {
+      actions[0].onPress();
+      jest.runAllTimers();
+    });
+    jest.useRealTimers();
+    expect(texts()).toContain('Reply to ipsum');
+    act(() => field('Comment').props.onChangeText('Thank you!'));
+    on(/\/comments\/12\/comments$/, '<div id="main"><div class="flash comment_notice">Comment created!</div></div>');
+    await act(async () => button('Post').props.onPress());
+    await settle();
+    expect(posts().map((p) => p.url)).toEqual(['https://archiveofourown.org/comments/12/comments']);
+    expect(new URLSearchParams(posts()[0].body).get('controller_name')).toBe('comments');
+    expect(toast).toHaveBeenCalledWith('Comment created!', 'success');
+  });
+
+  it('opens a comment on AO3’s own page inside the app, where the user is logged in; no Reply where AO3 has none', async () => {
+    on(/show_comments=true/, fixture('comments.html'));
+    await show(<CommentsScreen />, CH);
+    act(() => tree.root.findAll((n) => n.props.label === 'More about Vera Quist’s comment')[0].props.onPress());
     const [reply] = (showActions as jest.Mock).mock.calls[0][0];
-    expect(reply.label).toBe('Reply on AO3');
+    expect(reply.label).toBe('Open on AO3');
     reply.onPress();
-    expect(router.push).toHaveBeenCalledWith({ pathname: '/signin/[source]', params: { source: 'ao3', mode: 'browse', path: '/comments/12', title: 'AO3' } });
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/signin/[source]', params: { source: 'ao3', mode: 'browse', path: '/comments/13', title: 'AO3' } });
   });
 
   it('asks a visitor for a name and an email address', async () => {
@@ -192,10 +214,17 @@ describe('bookmark form and lists', () => {
     expect(router.back).not.toHaveBeenCalled();
   });
 
-  it('shows Marked for Later as story cards with AO3’s line', async () => {
+  it('shows Marked for Later as story cards with AO3’s line, and new chapters of library stories', async () => {
     on(/\/readings/, fixture('readings.html'));
+    // The library knows 2 of work 101's 3 chapters, and all of 102's.
+    const lib = (id: string, chapters: number) => ({ key: `ao3:${id}`, source: 'ao3', remoteId: id, title: 'x', summary: '', genres: [], chapters, words: 1, stats: {}, complete: false, inLibrary: true, addedAt: 1 }) as never;
+    libraryStore.set((s) => ({ ...s, stories: { 'ao3:101': lib('101', 2), 'ao3:102': lib('102', 3) } }));
     await show(<MineScreen />, { list: 'later' });
     expect(texts()).toEqual(expect.arrayContaining(['Lorem at Dawn', 'Dolor Sit']));
     expect(texts().some((t) => t.includes('Update available'))).toBe(true);
+    const { stories } = libraryStore.get();
+    expect(newChapterCount(stories['ao3:101'])).toBe(1);
+    expect(newChapterCount(stories['ao3:102'])).toBe(0);
+    expect(Object.keys(stories)).toHaveLength(2);
   });
 });

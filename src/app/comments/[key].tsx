@@ -55,15 +55,25 @@ function Comments({ storyKey, src, comments }: { storyKey: StoryKey; src: Source
   );
   const form = list.meta?.form;
   const [writing, setWriting] = useState(params.compose === '1');
+  /** The comment being answered; none: a new one on the chapter. */
+  const [answering, setAnswering] = useState<CommentItem>();
   const [problem, setProblem] = useState<string>();
   const title = params.title || lib?.title || 'Comments';
 
+  const target = answering ? answering.reply : form;
+  const draftId = answering ? `${storyKey}:to:${answering.id}` : `${storyKey}:${chapter}`;
+  const write = (to?: CommentItem) => {
+    setProblem(undefined);
+    setAnswering(to);
+    setWriting(true);
+  };
+
   const send = async (text: NewComment) => {
-    if (!form) return;
+    if (!target) return;
     setProblem(undefined);
     try {
-      const said = await comments.post(form, text);
-      dropDraft(`${storyKey}:${chapter}`);
+      const said = await comments.post(target, text);
+      dropDraft(draftId);
       setWriting(false);
       toast(said, 'success');
       list.refresh();
@@ -81,7 +91,9 @@ function Comments({ storyKey, src, comments }: { storyKey: StoryKey; src: Source
   const menu = (x: CommentItem) =>
     showActions(
       [
-        { label: `Reply on ${src.name}`, icon: 'arrow-undo-outline', onPress: () => open(x.url) },
+        // The sheet closes before the next one opens (iOS shows one at a time).
+        ...(x.reply ? [{ label: 'Reply', icon: 'arrow-undo-outline' as const, onPress: () => setTimeout(() => write(x), 350) }] : []),
+        { label: `Open on ${src.name}`, icon: 'globe-outline', onPress: () => open(x.url) },
         ...(x.author ? [{ label: `More by ${x.name}`, icon: 'person-outline' as const, onPress: () => openAuthor(x.author!, src.id) }] : []),
       ],
       x.name,
@@ -115,7 +127,7 @@ function Comments({ storyKey, src, comments }: { storyKey: StoryKey; src: Source
               ) : (
                 <View />
               )}
-              {!!form && <Button small icon="create-outline" title="Write a comment" onPress={() => setWriting(true)} />}
+              {!!form && <Button small icon="create-outline" title="Write a comment" onPress={() => write()} />}
             </View>
             {!!list.meta?.closed && (
               <T muted size={13} style={{ lineHeight: 19 }}>
@@ -166,12 +178,12 @@ function Comments({ storyKey, src, comments }: { storyKey: StoryKey; src: Source
         }
         ListFooterComponent={list.loadingMore ? <Loading /> : list.error && list.items.length ? <ErrorView error={list.error} onRetry={list.retry} /> : null}
       />
-      {writing && !!form && (
+      {writing && !!target && (
         <CommentCompose
-          key={chapter}
-          draftId={`${storyKey}:${chapter}`}
-          title={chapters > 1 ? `Comment on chapter ${chapter}` : 'Comment'}
-          asGuest={form.asGuest}
+          key={draftId}
+          draftId={draftId}
+          title={answering ? `Reply to ${answering.name}` : chapters > 1 ? `Comment on chapter ${chapter}` : 'Comment'}
+          asGuest={target.asGuest}
           maxLength={comments.maxLength}
           problem={problem}
           onSend={send}

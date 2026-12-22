@@ -5,7 +5,8 @@
 import { kv } from '../db/kv';
 import { toKey, type SourceId } from '../sources/keys';
 import { getSource } from '../sources/registry';
-import { libraryStore, syncAccountList } from '../state/library';
+import type { StoryMeta } from '../sources/types';
+import { libraryStore, syncAccountList, upsertStory } from '../state/library';
 import { createStore } from '../state/store';
 
 /** The site being synced, or null. */
@@ -41,4 +42,17 @@ export async function syncSiteLibrary(source: SourceId): Promise<SyncResult | nu
 export function syncMessage(r: SyncResult): string {
   const n = (k: number, word: string) => `${k} ${word}${k === 1 ? '' : 's'}`;
   return `Synced ${n(r.followed, 'subscription')} and ${n(r.favorited, 'bookmark')}${r.complete ? '' : '. Your lists are longer than one sync reads, so older entries were left as they were'}`;
+}
+
+/**
+ * Stories seen in one of the user's lists: the ones in the library learn what the list says, so a
+ * chapter added since (AO3's "Update available.") shows as new there and then. Others stay out.
+ */
+export function noteListed(stories: StoryMeta[]) {
+  libraryStore.batch(() => {
+    for (const s of stories) {
+      const lib = libraryStore.get().stories[s.key];
+      if (lib && s.chapters >= lib.chapters) upsertStory(s, { knownChapters: lib.knownChapters ?? lib.chapters }, { create: false });
+    }
+  });
 }

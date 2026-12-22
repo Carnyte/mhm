@@ -27,7 +27,7 @@ function commentDate(s: string): number | undefined {
   return day - 12 * 3600 + hours * 3600 + Number(t[2]) * 60;
 }
 
-function parseComment(li: El, depth: number): CommentItem | null {
+function parseComment(li: El, depth: number, form: CommentForm | undefined): CommentItem | null {
   const id = li.id.match(/^comment_(\d+)$/)?.[1];
   if (!id) return null;
   const heading = li.querySelector('h4.byline');
@@ -46,6 +46,8 @@ function parseComment(li: El, depth: number): CommentItem | null {
     ...(link ? {} : { guest: true }),
     ...(at ? { at } : {}),
     text: userstuffText(body),
+    // AO3 shows "Reply" only where it takes one; who it would be from is what the page's own form says.
+    ...(form && li.querySelector(`#add_comment_reply_link_${id}`) ? { reply: { ...form, path: `/comments/${id}/comments` } } : {}),
   };
 }
 
@@ -62,11 +64,12 @@ export function parseComments(html: string): CommentPage | null {
   const root = parseHtml(html);
   const box = root.querySelector('#comments_placeholder');
   if (!box) return null;
+  const form = parseForm(root.querySelector('form.new_comment'));
   const items: CommentItem[] = [];
   const walk = (list: El, depth: number) => {
     for (const li of list.childNodes) {
       if (li.tagName !== 'LI') continue;
-      const c = parseComment(li, depth);
+      const c = parseComment(li, depth, form);
       if (c) items.push(c);
       const inner = li.childNodes.filter((n) => n.tagName === 'OL' && hasClass(n, 'thread'));
       for (const ol of inner) walk(ol, depth + 1);
@@ -76,7 +79,6 @@ export function parseComments(html: string): CommentPage | null {
     }
   };
   for (const ol of box.childNodes) if (ol.tagName === 'OL' && hasClass(ol, 'thread')) walk(ol, 0);
-  const form = parseForm(root.querySelector('form.new_comment'));
   const notice = form ? undefined : root.querySelectorAll('#feedback p.notice').map(text).filter(Boolean)[0];
   return { items, lastPage: parseLastPage(box).lastPage, ...(form ? { form } : {}), ...(notice ? { closed: notice } : {}) };
 }

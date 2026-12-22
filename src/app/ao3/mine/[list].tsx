@@ -5,6 +5,7 @@ import { FlatList, Linking, View } from 'react-native';
 import { StoryCard } from '../../../components/StoryCard';
 import { Empty, ErrorView, Loading } from '../../../components/states';
 import { IconButton, T } from '../../../components/ui';
+import { noteListed } from '../../../features/accountSync';
 import { useAo3Session } from '../../../hooks/useAo3Session';
 import { usePaged } from '../../../hooks/useQuery';
 import { ao3ListUrl, fetchMyList, type Ao3List, type Ao3ListItem } from '../../../sources/ao3/account';
@@ -26,7 +27,11 @@ export default function Ao3MineScreen() {
 function MyList({ list, user }: { list: Ao3List; user: string }) {
   const c = useTheme();
   const url = ao3ListUrl(user, list);
-  const works = usePaged<Ao3ListItem>(`ao3:mine:${user}:${list}`, (page) => fetchMyList(list, page), (i) => i.story.key);
+  const works = usePaged<Ao3ListItem>(`ao3:mine:${user}:${list}`, async (page) => {
+    const got = await fetchMyList(list, page);
+    noteListed(got.items.map((i) => i.story));
+    return got;
+  }, (i) => i.story.key);
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Stack.Screen options={{ title: LISTS[list].title, headerRight: () => <IconButton icon="globe-outline" label="Open on AO3" onPress={() => Linking.openURL(url).catch(() => {})} /> }} />

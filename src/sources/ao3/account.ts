@@ -338,10 +338,10 @@ export async function fetchComments(workId: string, chapterId: string | undefine
   throw new Error('AO3 sent a page FicShelf doesn’t recognise. Open the comments on AO3 instead.');
 }
 
-/** Posts a comment through the form the comments page showed. */
+/** Posts a comment (or an answer to one) through the form the comments page showed. */
 export function postComment(form: CommentForm, c: NewComment, o: FetchOpts = {}): Promise<string> {
   return once(`comment:${form.path}`, async () => {
-    const m = form.path.match(/^\/(works|chapters)\/(\d+)\/comments$/);
+    const m = form.path.match(/^\/(works|chapters|comments)\/(\d+)\/comments$/);
     const content = c.text.trim();
     if (!m) throw new Error('Not an AO3 comment form.');
     if (!content) throw new Error('Write something first.');

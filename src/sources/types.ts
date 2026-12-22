@@ -230,6 +230,8 @@ export interface CommentItem {
   text: string;
   /** The comment's own page on the site. */
   url: string;
+  /** The form an answer to it goes to; missing where the site takes none (frozen, hidden…). */
+  reply?: CommentForm;
   /** Deleted or hidden: `text` is the site's line about it. */
   removed?: boolean;
   /** Not a comment: "4 more comments in this thread", at `url`. */

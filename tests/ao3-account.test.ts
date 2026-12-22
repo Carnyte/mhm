@@ -169,6 +169,7 @@ describe('comments', () => {
     expect(p.items.map((c) => [c.id, c.depth, c.name])).toEqual([['11', 0, 'dolor_fan'], ['12', 1, 'ipsum'], ['13', 2, 'Vera Quist'], ['more-12', 1, ''], ['14', 0, '']]);
     expect(p.items[0]).toMatchObject({ text: 'Lorem ipsum!\n\nDolor sit.', at: Date.UTC(2026, 0, 6, 22, 15) / 1000, author: { source: 'ao3', id: 'dolor_fan/dolor_fan', name: 'dolor_fan' } });
     expect(p.items[2]).toMatchObject({ guest: true });
+    expect(p.items.map((c) => c.reply?.path)).toEqual(['/comments/11/comments', '/comments/12/comments', undefined, undefined, undefined]);
     expect(p.items[3]).toMatchObject({ more: true, text: '4 more comments in this thread', url: `${AO3}/comments/12` });
     expect(p.items[4]).toMatchObject({ removed: true, text: '(Previous comment deleted.)' });
     expect(p).toMatchObject({ lastPage: 2, form: { path: '/chapters/6887378/comments', pseudId: '777', asGuest: false } });

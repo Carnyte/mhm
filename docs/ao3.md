@@ -197,7 +197,12 @@ slots), `src/features/updates.ts`, `README.md`. Fixtures (synthetic):
   isn't the list is an error (an empty list would clear every flag).
 - History pages use another pager (pagy) than the rest (will_paginate): `lastPageOf` reads both.
 - Comments: replies sit in the `<li>` after the one they answer; a guest's name is bare text in the
-  heading. Reply isn't built (it opens AO3's page logged in, `signedInRoute`).
+  heading.
+- Replies: `POST /comments/ID/comments`, `controller_name=comments`, offered only where AO3 shows its
+  Reply link (`#add_comment_reply_link_ID`: not on frozen, hidden or unreviewed comments).
+- History, bookmarks and Marked for Later tell the library about chapters it didn't know
+  (`noteListed`): the blurb's chapter count is the signal, not "(Update available.)", which is about the
+  last visit on AO3.
 
 ### policies
 Login only on AO3's own page (AO3's FAQ asks users not to give passwords to third-party apps);
