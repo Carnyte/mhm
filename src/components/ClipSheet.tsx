@@ -11,7 +11,7 @@ import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { settingsStore, updateSource } from '../state/settings';
-import { appendClip, clippedStories, commitClip, defaultClipTarget, findClippedPage, type ClippedStory } from '../features/clips';
+import { alreadySaved, appendClip, clippedStories, commitClip, defaultClipTarget, findClippedPage, type ClippedStory } from '../features/clips';
 import { asOneChapter } from '../import/clip';
 import type { ImportedBook } from '../import/types';
 import { hostOf } from '../net/httpCore';
@@ -100,7 +100,9 @@ export function ClipSheet({
     const list: ClippedStory[] = [...(asked && asked.local.clip.site !== host ? [asked] : []), ...site, ...others.filter((s) => s.key !== asked?.key)];
     return list.slice(0, MAX_TARGETS);
   }, [host, url, clipFor]);
-  const duplicate = useMemo(() => findClippedPage(url), [url]);
+  const left = alreadySaved(book);
+  // One address for every chapter: what's left on the page is new, so it's no page clipped before.
+  const duplicate = useMemo(() => (left ? undefined : findClippedPage(url)), [url, left]);
   const [target, setTarget] = useState<StoryKey | 'new'>(() => defaultClipTarget(url, clipFor)?.key ?? 'new');
   const [title, setTitle] = useState(book.title);
   const [author, setAuthor] = useState(book.authors.join(', '));
@@ -161,6 +163,15 @@ export function ClipSheet({
             <Ionicons name="copy-outline" size={18} color={c.warning} />
             <T size={14} style={{ flex: 1 }}>
               You clipped this page already (chapter {duplicate.chapter} of “{duplicate.story.title}”).
+            </T>
+          </View>
+        )}
+
+        {left && (
+          <View style={[styles.notice, { backgroundColor: c.surfaceAlt, borderColor: c.border }]}>
+            <Ionicons name="checkmark-done-outline" size={18} color={c.textMuted} />
+            <T size={14} style={{ flex: 1 }}>
+              The page still shows {left}. The story has that already, so it’s left out here.
             </T>
           </View>
         )}

@@ -573,3 +573,48 @@ describe('a reader without a Next, which adds chapters as you scroll', () => {
     expect(await go(r)).toMatchObject({ state: 'finished', saved: 1 });
   });
 });
+
+describe('pages that still show saved chapters', () => {
+  const all = { chapters: ['Chapter 1'], words: 40, all: true };
+  it('asks what the story has, passes over a page with nothing new and never saves it again', async () => {
+    const s = site(pages(3));
+    const capture = s.deps.page.capture;
+    const lookup = async () => undefined;
+    const asked: unknown[] = [];
+    s.deps.saved = () => lookup;
+    s.deps.page.capture = async (part, saved) => {
+      asked.push(saved);
+      const got = await capture(part);
+      return s.at === 0 ? { ...got, book: { ...got.book, already: all } } : got;
+    };
+    void s.run.start();
+    await settle(s.run);
+    expect(asked.every((x) => x === lookup)).toBe(true);
+    expect(s.saved.slice(0, 2).map((x) => x.title)).toEqual(['Chapter 2', 'Chapter 3']);
+  });
+
+  it('waits for the user when Next brings nothing but the chapter before', async () => {
+    const s = site(pages(3));
+    const capture = s.deps.page.capture;
+    s.deps.page.capture = async () => {
+      const got = await capture();
+      return s.at > 0 ? { ...got, book: { ...got.book, already: all } } : got;
+    };
+    void s.run.start();
+    expect(await settle(s.run)).toMatchObject({ state: 'paused', message: MESSAGES.notLoaded });
+    expect(s.saved.map((x) => x.title)).toEqual(['Chapter 1']);
+  });
+
+  it('a site that keeps drawing the same text anew doesn’t keep the run going for ever', async () => {
+    const s = site(pages(1, () => ({ last: true })));
+    const capture = s.deps.page.capture;
+    s.deps.page.capture = async (part) => {
+      const got = await capture();
+      return part ? { ...got, book: { ...got.book, already: all } } : got;
+    };
+    s.deps.page.readOn = async () => ({ ...(await s.deps.page.probe()), grown: true, same: false, from: { url: s.deps.page.state().url, title: '' } });
+    void s.run.start();
+    expect(await settle(s.run)).toMatchObject({ state: 'paused', message: MESSAGES.notLoaded });
+    expect(s.saved).toHaveLength(1);
+  });
+});

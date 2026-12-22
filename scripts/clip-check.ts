@@ -9,6 +9,8 @@
 // place on a Next button and then shows a locked episode, a plain site with rel=next links, and a
 // site whose third page is a bot check. The runner's clock is virtual (pages load for real).
 //
+// And Clip tapped by hand on readers that add chapters to the same page: each clip is the new chapter alone.
+//
 // Usage: npx tsx scripts/clip-check.ts   (set CHROMIUM_PATH if Chromium isn't found; CLIP_DUMP=<file>
 // writes the captured page there, outside the repo)
 
@@ -220,6 +222,46 @@ async function runOn(ctx: BrowserContext, url: string, count: number, background
   await ctx.close();
   return { status, saved, text, urls };
 }
+
+/**
+ * Clip tapped by hand: chapter 1, then again after scrolling on oneself (the site draws its text anew
+ * meanwhile, when `redraw`), leaving out what was saved as the browser screen does.
+ */
+async function byHand(ctx: BrowserContext, url: string, redraw: boolean): Promise<{ first: ImportedBook; again: ImportedBook; second: ImportedBook }> {
+  const page = await ctx.newPage();
+  const posts: Record<string, unknown>[] = [];
+  await page.exposeFunction('__clipPost', (s: string) => void posts.push(JSON.parse(s)));
+  await page.addInitScript(STUB);
+  await page.goto(url, { waitUntil: 'load' });
+  let seq = 0;
+  const api = clipPage(async (_type, script) => {
+    const nonce = `h${++seq}`;
+    await page.evaluate(script(nonce));
+    for (let i = 0; i < 300; i++) {
+      const m = posts.find((p) => p.nonce === nonce);
+      if (m) return m;
+      await page.waitForTimeout(25);
+    }
+    throw new Error('The page didn’t answer.');
+  });
+  const { book: first, url: at } = await api.capture();
+  const saved = async (back: number) => (back ? undefined : { title: first.chapters[0].title, html: first.chapters[0].html, url: at });
+  const again = (await api.capture(undefined, saved)).book;
+  const scroll = (to: number) =>
+    page.evaluate((y) => {
+      const inner = document.getElementById('box')!;
+      const box = inner.scrollHeight > inner.clientHeight + 50 ? inner : document.scrollingElement!;
+      box.scrollTop = y < 0 ? box.scrollHeight : box.scrollTop + y;
+    }, to);
+  await scroll(-1);
+  await page.waitForTimeout(700);
+  await scroll(900);
+  await page.waitForTimeout(300);
+  if (redraw) await page.evaluate(() => void (document.getElementById('text')!.innerHTML += ''));
+  const second = (await api.capture(undefined, saved)).book;
+  await ctx.close();
+  return { first, again, second };
+}
 const check = (name: string, ok: boolean, detail?: string) => results.push({ name, ok, detail });
 
 async function main() {
@@ -318,6 +360,15 @@ async function main() {
     check('one address, chapters in pieces: 3 whole chapters', boxed.saved.join(' | ') === L3 && whole(boxed), `${boxed.saved.join(' | ')}; ${boxed.text.map((t) => t.length).join(',')}`);
     check('one address: recommendations aren’t a chapter, the run ends', boxed.status.state === 'finished' && said(boxed).startsWith(MESSAGES.last) && !boxed.text.join('').includes('JUNK'), said(boxed));
     check('one address, opened again: chapters saved before are passed over', again.saved.join(' | ') === 'Checked story / Chapter 3: Third' && whole(again, 3), again.saved.join(' | '));
+
+    const hands = await Promise.all(
+      ['scroll/1', 'box'].flatMap((path) => [false, true].map(async (redraw) => ({ name: `${path}${redraw ? ', text drawn anew' : ''}`, ...(await byHand(await newSites(), `https://scroll.example.test/${path}`, redraw)) }))),
+    );
+    for (const h of hands) {
+      const t = h.second.chapters.map((c) => c.html).join('');
+      check(`by hand (${h.name}): the second Clip is chapter 2 alone`, h.second.chapters.map((c) => c.title).join() === 'Chapter 2: Second' && t.includes('L2 paragraph 0 ') && !t.includes('L1 '), h.second.chapters.map((c) => `${c.title} ${c.words}`).join(' | '));
+      check(`by hand (${h.name}): Clip before the next chapter is there has nothing new`, h.first.chapters.length === 1 && h.again.already?.all === true, JSON.stringify(h.again.already));
+    }
 
     // Text in a web component's shadow root (decoys hidden by its own stylesheet) and in a frame.
     const comp = await ctx.newPage();

@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { toast } from '../components/Sheet';
 import { clipEngine, clipJobsStore, clipRunStore, type ClipHostApi, type ClipJob } from '../features/clipJobs';
-import { appendClip, commitClip, extendClip, findClippedPage } from '../features/clips';
+import { appendClip, commitClip, extendClip, findClippedPage, savedChapters } from '../features/clips';
 import { useStore } from '../state/store';
 import { clipPage, type Ask } from './clipPage';
 import { CLIP_MESSAGE } from './clipScript';
@@ -87,6 +87,7 @@ export function ClipHost() {
     clipEngine.attach(host, {
       append: appendClip,
       extend: extendClip,
+      saved: savedChapters,
       create: (book, url) => commitClip(book, { url }),
       findClipped: (url) => {
         const hit = findClippedPage(url);

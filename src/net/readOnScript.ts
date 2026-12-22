@@ -6,7 +6,9 @@
 //
 // What's new is told by the page's own text nodes: the capture (clipScript.ts) notes the ones it
 // copied, and this script counts those as read before it scrolls. The notes live in this page's
-// memory (weakly held, not in the DOM) and are gone with the page.
+// memory (weakly held, not in the DOM) and are gone with the page. A site that draws its text anew makes
+// new nodes of it, so longer pieces are known by a print of their text too; only here, where it's a count:
+// the app itself leaves out what the story has (src/import/savedText.ts).
 
 import { NEXT_MESSAGE } from './nextScript';
 
@@ -98,12 +100,21 @@ export function readOnScript(nonce: string, timing: ReadOnTiming = {}): string {
     for (var e = el; e && e !== document.body; e = e.parentElement) if (COMMENTS.test(names(e))) return true;
     return false;
   }
+  // A length and hash of a longer piece of text ('' for one too short to tell).
+  function print(s) {
+    s = s.replace(/\\s+/g, ' ').trim();
+    if (s.length < 40) return '';
+    var h = 2166136261;
+    for (var i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0;
+    return s.length + ':' + h;
+  }
+  function wasRead(n) { return seen.has(n) || prints[print(n.data)] === 1; }
   // Text by the element that holds it, the one with the most words first.
   function most(want) {
     var boxes = [], best = null;
     var at = typeof Map === 'function' ? new Map() : null;
     texts(document.body, function (n) {
-      if (seen.has(n) !== want) return;
+      if (wasRead(n) !== want) return;
       var b = boxOf(n);
       var g = at.get(b);
       if (!g) { g = { el: b, words: 0, first: n.parentElement }; at.set(b, g); boxes.push(g); }
@@ -126,7 +137,12 @@ export function readOnScript(nonce: string, timing: ReadOnTiming = {}): string {
       Object.defineProperty(window, C.key, { value: st, configurable: true });
     }
     var seen = st.seen;
-    for (var i = 0; i < st.pending.length; i++) seen.add(st.pending[i]);
+    var prints = st.prints || (st.prints = {});
+    for (var i = 0; i < st.pending.length; i++) {
+      seen.add(st.pending[i]);
+      var pr = print(st.pending[i].data);
+      if (pr) prints[pr] = 1;
+    }
     st.pending = [];
     var main = most(true);
     var box = null;
@@ -142,7 +158,7 @@ export function readOnScript(nonce: string, timing: ReadOnTiming = {}): string {
     var finish = function (grown, found) {
       clearInterval(timer);
       var same = false;
-      if (found) texts(found.el, function (n) { if (seen.has(n)) same = true; });
+      if (found) texts(found.el, function (n) { if (wasRead(n)) same = true; });
       post({ grown: grown, same: same, words: found ? found.words : 0, screens: Math.round(height() / view()), box: !!box });
     };
     var timer = setInterval(function () {

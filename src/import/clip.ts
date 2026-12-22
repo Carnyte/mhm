@@ -12,9 +12,10 @@ import { findAll, prepend, removeElement } from 'domutils';
 import { decodeEntities } from '../html/dom';
 import { MAX_CLIP_CHARS } from '../net/clipScript';
 import { hostOf } from '../net/httpCore';
-import { finishBook, ImageTable, Stepper } from './build';
+import { aboutWords, finishBook, ImageTable, Stepper } from './build';
 import { blockText, isChapterHeading, parseMarkup } from './dom';
 import { parseHtmlPage } from './html';
+import { leaveOutSaved, markChapterHeadings, MIN_STORY_WORDS, type SavedLookup } from './savedText';
 import { ImportError, type ImportedBook, type ImportedChapter, type ImportOptions } from './types';
 
 export { MAX_CLIP_CHARS };
@@ -34,6 +35,8 @@ export interface ClipOptions extends ImportOptions {
    * address then (the title often still names the chapter before).
    */
   part?: ClipPart;
+  /** The chapters of the story this page is clipped for: what the page still shows of them is left out. */
+  saved?: SavedLookup;
 }
 
 export interface ClipPart {
@@ -41,7 +44,6 @@ export interface ClipPart {
   pageTitle?: string;
   url?: string;
 }
-
 
 /** Query parameters that carry access: tickets, tokens, signatures, sessions. */
 const SECRET_PARAM = /^(?:_t|t|token|access_token|auth|key|sig|signature|signed_key|policy|key-pair-id|expires|session|sid|code|ticket)$/i;
@@ -148,15 +150,33 @@ function textOnly(c: ImportedChapter): ImportedChapter {
 }
 
 /** The chapter heading text added to a page opens with, whatever element it's in ("Chapter 2: The Fall"). */
-function leadHeading(html: string): string | undefined {
-  const body = html.replace(/^[\s\S]*?<body\b[^>]*>/i, '');
-  const lines = blockText(parseMarkup(body.slice(0, 60_000)).children)
+function leadHeading(html: string, after = false): string | undefined {
+  const body = after ? html : html.replace(/^[\s\S]*?<body\b[^>]*>/i, '');
+  const all = blockText(parseMarkup(body.slice(0, 60_000)).children)
     .split('\n')
     .map((l) => l.replace(/\s+/g, ' ').trim())
-    .filter(Boolean)
-    .slice(0, 6);
+    .filter(Boolean);
+  const lines = all.slice(0, 6);
   // "12 The Fall" too: a number and a few words that aren't a sentence.
-  return lines.find((l) => l.length <= 120 && (isChapterHeading(l, true) || (/^\d{1,5}\s+\p{Lu}/u.test(l) && !/[.!?,;:…"”]$/.test(l))));
+  const lead = lines.find((l) => l.length <= 120 && (isChapterHeading(l, true) || (/^\d{1,5}\s+\p{Lu}/u.test(l) && !/[.!?,;:…"”]$/.test(l))));
+  // Below a chapter come its votes and buttons, then the next one's heading.
+  return lead ?? (after ? all.slice(6, 40).find((l) => /^\p{L}/u.test(l) && isChapterHeading(l) && clipChapterNumber(l) != null) : undefined);
+}
+
+/** Words between the chapters left out and the next heading: the rest of a chapter clipped before it had all loaded. */
+function wordsBefore(lead: string, after: string): number {
+  const text = blockText(parseMarkup(after.slice(0, 200_000)).children).replace(/\s+/g, ' ');
+  return text.slice(0, Math.max(0, text.indexOf(lead))).match(/\S+/g)?.length ?? 0;
+}
+
+/** A cheap look for "Chapter 2" and the like before the page is searched for headings. */
+const CHAPTER_WORD = />\s*(?:chapter|ch\.?|chap\.?|episode|part)\s*\d/i;
+
+/** Whether a page title's chapter part and a saved chapter's title are the same chapter. */
+function sameChapter(a: string | undefined, b: string): boolean {
+  if (!a) return false;
+  const n = clipChapterNumber(a);
+  return n != null ? n === clipChapterNumber(b) : squash(a) === squash(b);
 }
 
 /**
@@ -169,6 +189,10 @@ export async function parseClip(html: string, pageUrl: string, opts: ClipOptions
   stepper.check();
   const host = hostOf(pageUrl);
   const images = new ImageTable(() => undefined);
+  const had = opts.saved ? await leaveOutSaved(html, opts.saved, stepper.pause) : undefined;
+  const fresh = had && !had.nothingNew ? had : undefined;
+  if (fresh) html = fresh.html;
+  if (CHAPTER_WORD.test(html)) html = (await markChapterHeadings(html, clipChapterNumber, stepper.pause)) ?? html;
   const draft = await parseHtmlPage(html, stepper, images);
   draft.chapters = draft.chapters.map(textOnly);
   let book: ImportedBook;
@@ -180,21 +204,27 @@ export async function parseClip(html: string, pageUrl: string, opts: ClipOptions
   }
   if (book.words < MIN_CLIP_WORDS) throw new ImportError('empty', CLIP_EMPTY);
 
-  const { part } = opts;
+  const last = fresh?.chapters[fresh.chapters.length - 1];
+  const part = opts.part ?? (last ? { story: '', url: last.url } : undefined);
   const shown = (opts.title?.replace(/\s+/g, ' ').trim() || pageTitle(html)) ?? '';
   // Text added to the page while its title stayed: the title is the chapter before's.
-  const stale = !!part && shown === (part.pageTitle ?? '').replace(/\s+/g, ' ').trim();
+  const shownParts = splitTitle(stripSiteName(shown, host, metaSiteName(html)));
+  const stale =
+    (!!part && shown === (part.pageTitle ?? '').replace(/\s+/g, ' ').trim()) ||
+    !!fresh?.chapters.some((c) => sameChapter(shownParts.chapter, c.title));
   const raw = stale ? '' : shown;
-  const named = splitTitle(stripSiteName(raw, host, metaSiteName(html)));
-  const lead = part ? leadHeading(html) : undefined;
+  const named = stale ? { story: '', chapter: undefined } : shownParts;
+  const lead = fresh ? leadHeading(fresh.after, true) : part ? leadHeading(html) : undefined;
   const heading = lead ?? (stale ? '' : draft.title.trim());
   // A one-chapter page is titled from the page: its chapter part, else its heading, else the story.
   if (book.chapters.length === 1) {
     const fromHeading = heading && heading !== raw && heading !== named.story ? heading : undefined;
     book.chapters[0] = { ...book.chapters[0], title: lead ?? named.chapter ?? fromHeading ?? (named.story || book.chapters[0].title) };
   }
-  book.title = (stale ? part?.story : named.story) || book.title || host;
+  book.title = (stale ? part?.story || (shownParts.chapter ? shownParts.story : '') : named.story) || book.title || host;
   if (opts.capped) book.warnings.push('This page is very long, so FicShelf didn’t check all of it for hidden text: some of it may be included.');
+  const rest = fresh && lead ? wordsBefore(lead, fresh.after) : 0;
+  if (rest >= MIN_STORY_WORDS) book.warnings.push(`This may open with the rest of “${last!.title}” (${aboutWords(rest)}), which hadn’t all loaded when it was clipped.`);
   const url = cleanClipUrl(pageUrl);
   const starts = !part || !!lead || book.chapters.length > 1 || !stale || (!!part.url && url !== part.url);
   return {
@@ -203,6 +233,7 @@ export async function parseClip(html: string, pageUrl: string, opts: ClipOptions
     generator: 'clip',
     images: [],
     ...(starts ? {} : { continues: true }),
+    ...(had ? { already: { chapters: had.chapters.map((c) => c.title), words: had.words, ...(had.nothingNew ? { all: true } : {}) } } : {}),
     ...(url ? { sourceUrl: url } : {}),
   };
 }

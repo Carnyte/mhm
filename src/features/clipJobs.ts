@@ -15,6 +15,7 @@
 
 import { kv } from '../db/kv';
 import { cleanClipUrl } from '../import/clip';
+import type { SavedLookup } from '../import/savedText';
 import type { ImportedBook } from '../import/types';
 import { hostOf } from '../net/httpCore';
 import type { StoryKey } from '../sources/keys';
@@ -59,6 +60,8 @@ export interface ClipJobDeps {
   /** Adds text to the story's last chapter (one that loads in pieces). */
   extend?(key: StoryKey, book: ImportedBook): Promise<void>;
   create(book: ImportedBook, url: string): Promise<StoryKey>;
+  /** The story's saved chapters, last first. */
+  saved?(key: StoryKey): SavedLookup;
   findClipped(url: string): { title: string; chapter: number } | undefined;
   /** The clipped story a page belongs to, if it was clipped before. */
   findClippedKey?(url: string): StoryKey | undefined;
@@ -288,6 +291,7 @@ class ClipEngine {
         append: deps.append,
         extend: deps.extend,
         create: deps.create,
+        saved: deps.saved,
         now: deps.now ?? Date.now,
         sleep: deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
         random: deps.random ?? Math.random,

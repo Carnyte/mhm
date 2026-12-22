@@ -113,3 +113,20 @@ as you scroll. The fix is for any such reader, not for the site:
 - Both browsers share `src/net/clipPage.ts`.
 - Lesson: a regex inside an injected-script template needs `\\S`; `\S` became a plain `S` and only
   the real-browser check with several chapters showed it.
+
+### What the story has already is never clipped again (user, 2026-12-22)
+User: "when trying to clip the 2nd chapter after already clipping chap 1, it repeats the same content".
+Cause: only text FicShelf itself had scrolled to was told apart from the chapters above it. When the user
+scrolled, the site drew its text anew, or the page was opened again, Clip took the whole page, saved as
+"Chapter 2" with chapter 1 at its start. Reproduced on the simulated readers, not on the site itself.
+- `src/import/savedText.ts` `leaveOutSaved`: every capture for a story (Clip, Clip & next, runs, background
+  jobs) is compared with the story's saved chapters, last first, until two in a row aren't on the page.
+  Letters and digits only, in order; a stretch counts from half the chapter or 400 letters on, so a line
+  the new chapter repeats stays. Before reader mode, which could pick chapter 1 and drop chapter 2.
+- `ImportedBook.already` says what was left out (the preview and the "Added chapter 2, without …" message
+  show it: R-6). `already.all`: nothing new; Clip says to scroll on, a run waits / reads on, and gives up
+  after 3 looks. The rest of a chapter clipped half loaded: a warning, kept at the start of the next.
+- `markChapterHeadings`: "Chapter 2: …" in a plain `<div>` splits a page holding several chapters
+  (numbers that follow on, ≥ 60 words after each, not in links, lists, menus or comments).
+- `readOnScript.ts` knows longer pieces of text by a print too, so text drawn anew isn't "new".
+- Lesson: "what was read" must be judged by the text the app saved, not only by the page's own nodes.

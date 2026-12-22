@@ -236,6 +236,17 @@ describe('reading on by scrolling', () => {
     expect((await clip(true)).html).toContain('TWO text 0');
   });
 
+  it('text the site draws anew isn’t taken for a new chapter', async () => {
+    document.body.innerHTML = `<div id="text">${chapter('ONE')}</div>`;
+    await clip(false);
+    await scroll();
+    const text = document.getElementById('text')!;
+    text.innerHTML = String(text.innerHTML);
+    expect(await scroll()).toMatchObject({ grown: false });
+    text.innerHTML = String(text.innerHTML);
+    expect(await scroll(chapter('TWO'))).toMatchObject({ grown: true });
+  });
+
   it('says when the text went on in the same place', async () => {
     document.body.innerHTML = `<div id="text"><p>${'ONE lorem '.repeat(50)}</p></div>`;
     await clip(true);

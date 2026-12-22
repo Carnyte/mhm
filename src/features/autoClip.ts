@@ -17,6 +17,7 @@
 // chapter (a new address, or new text on readers that swap it in place) → capture …
 
 import { clipChapterNumber, clipStoryTitle, cleanClipUrl, sameClipStory, type ClipPart } from '../import/clip';
+import type { SavedLookup } from '../import/savedText';
 import type { ImportedBook } from '../import/types';
 import { hostOf } from '../net/httpCore';
 import { CLIP_PACES, MAX_BACKGROUND_RUN, MAX_CLIP_RUN, type ClipPace } from './clipPace';
@@ -81,7 +82,7 @@ export interface AutoClipPage {
   probe(): Promise<PageProbe>;
   press(): Promise<PageProbe>;
   /** The capture script + parseClip; throws an ImportError with code 'empty' for a page without text. */
-  capture(part?: CaptureAsk): Promise<Captured>;
+  capture(part?: CaptureAsk, saved?: SavedLookup): Promise<Captured>;
   /** Scrolls to the end, for readers without a Next that load the following chapter into the same page. */
   readOn?(): Promise<ReadOn>;
 }
@@ -101,6 +102,8 @@ export interface AutoClipDeps {
   page: AutoClipPage;
   /** The target story now (undefined once it's gone). */
   story(key: StoryKey): AutoClipTarget | undefined;
+  /** The story's saved chapters, last first: what a page still shows of them isn't clipped again. */
+  saved?(key: StoryKey): SavedLookup;
   /** Where a page was clipped already, in any clipped story. */
   findClipped(url: string): { title: string; chapter: number } | undefined;
   /** Adds the chapters to the story; the first new chapter's number. */
@@ -171,6 +174,8 @@ type Rule = 'locked' | 'duplicate' | 'different' | 'bot' | 'gap';
 
 /** Pieces one chapter may load in before it's taken for something else (an endless feed). */
 const MAX_PIECES = 60;
+/** Looks at a page that shows only saved chapters before the run waits for the user. */
+const MAX_REPEATS = 3;
 
 export interface AutoClipOptions {
   /** The clipped story to add to; none: the first chapter becomes a new story (after its preview). */
@@ -221,6 +226,8 @@ export class AutoClip {
   /** New text appeared by scrolling (and where): the next capture takes only that. */
   private added?: { same: boolean; from: { url: string; title?: string } };
   private pieces = 0;
+  /** Captures in a row that held nothing but saved chapters. */
+  private repeats = 0;
 
   constructor(
     private deps: AutoClipDeps,
@@ -409,6 +416,7 @@ export class AutoClip {
     this.before = undefined;
     this.added = undefined;
     this.pieces = 0;
+    this.repeats = 0;
   }
 
   /** Counts an error; the third in a row stops the run. */
@@ -436,7 +444,10 @@ export class AutoClip {
     if (probe.bot && this.waived.get('bot') !== here) return this.block(MESSAGES.bot, { rule: 'bot', url: here });
     let got: Captured;
     try {
-      got = await page.capture(this.added ? { story: this.runStory || this.progress.title, pageTitle: this.added.from.title, url: this.added.from.url } : undefined);
+      got = await page.capture(
+        this.added ? { story: this.runStory || this.progress.title, pageTitle: this.added.from.title, url: this.added.from.url } : undefined,
+        this.progress.key ? this.deps.saved?.(this.progress.key) : undefined,
+      );
     } catch (e) {
       await this.checkpoint();
       if (!isEmpty(e)) return this.failed(e);
@@ -465,7 +476,10 @@ export class AutoClip {
     const { added } = this;
     if (probe.lock.length && this.waived.get('locked') !== url) return this.block(MESSAGES.locked, { rule: 'locked', url });
 
-    if (added && !(await this.addedStep(book, url, added.same))) return;
+    if (book.already?.all && (added || url === this.prevUrl || !this.deps.findClipped(url))) return this.nothingNew(url);
+    // The page still shows chapters saved before: what's left is what it added.
+    const more = !!added || !!book.already;
+    if (more && !book.already?.all && !(await this.addedStep(book, url, added?.same ?? true))) return;
     if (this.stopped) throw new Stop();
 
     // Still the chapter saved last: the next one hasn't replaced it yet.
@@ -478,7 +492,7 @@ export class AutoClip {
     }
 
     // A page clipped before (readers that keep one address for every chapter are told apart by text above).
-    if (url !== this.prevUrl && this.waived.get('duplicate') !== url) {
+    if (url !== this.prevUrl && (!book.already || book.already.all) && this.waived.get('duplicate') !== url) {
       const dup = this.deps.findClipped(url);
       if (dup) return this.end(`You clipped this page already (chapter ${dup.chapter} of “${dup.title}”).`, { rule: 'duplicate', url });
     }
@@ -511,7 +525,7 @@ export class AutoClip {
       return;
     }
     if (!this.progress.key) return this.block(MESSAGES.first, { review: got });
-    if (book.chapters.length > 1 && !this.opts.background && !added) {
+    if (book.chapters.length > 1 && !this.opts.background && !more) {
       return this.block(`This page shows ${book.chapters.length} chapters. Check them in the preview, then save or stop.`, { review: got });
     }
 
@@ -533,6 +547,24 @@ export class AutoClip {
     if (this.progress.saved >= this.progress.count) return this.finish(summary(this.progress));
     this.step = 'press';
     this.dwell = 0;
+  }
+
+  /** Everything on the page is in the story already: the next chapter isn't there yet. */
+  private async nothingNew(url: string) {
+    if (this.before && this.deps.now() < this.deadline) {
+      await this.wait(1500);
+      return;
+    }
+    if (this.before) return this.stuck();
+    // The site drew its text anew, or the run began on a chapter saved before: go on from there.
+    if (++this.repeats > MAX_REPEATS) {
+      this.repeats = 0;
+      return this.block(MESSAGES.notLoaded);
+    }
+    if (this.added) this.scrolls = true;
+    this.added = undefined;
+    this.prevUrl = url;
+    this.step = 'press';
   }
 
   /**

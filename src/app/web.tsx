@@ -33,7 +33,7 @@ import { AutoClip, MESSAGES, waitForNextChapter, type AutoClipStatus, type Captu
 import { MAX_CLIP_RUN, runSizeOptions } from '../features/clipPace';
 import { clipEngine, clipJobsStore } from '../features/clipJobs';
 import { clipReport } from '../features/clipReport';
-import { appendClip, cleanClipUrl, clipOddity, defaultClipTarget, extendClip, findClippedPage } from '../features/clips';
+import { alreadySaved, appendClip, cleanClipUrl, clipOddity, defaultClipTarget, extendClip, findClippedPage, savedChapters } from '../features/clips';
 import { absolute } from '../ffn/urls';
 import { parseClip } from '../import/clip';
 import { bridge } from '../net/bridge';
@@ -58,6 +58,8 @@ export const CLIP_TIMEOUT_MS = 10_000;
 export { CLIP_NOTICE } from '../components/clipNotice';
 
 export const NO_NEXT = 'FicShelf couldn’t find this site’s Next button. Tap it yourself, then Clip.';
+
+export const stillShows = (chapter: string) => `The page still shows only “${chapter}”, which the story has already. Scroll down until the next chapter is there, then tap Clip again.`;
 
 const NO_ANSWER = 'The page didn’t answer. Try again once it has finished loading.';
 const PHASES: Record<string, string> = {
@@ -224,20 +226,22 @@ export default function WebScreen() {
   const pageApi = { ...clipPage(ask), state: () => here.current };
 
   /**
-   * The page for one tap on Clip. After "Clip & next" read on by scrolling, that's the chapter that was
-   * added, not the ones above it again (the whole page when nothing on it is new).
+   * The page for one tap on Clip, without the chapters above it that the story has already (a reader that
+   * adds chapters to the same page, whoever scrolled). After "Clip & next" read on by scrolling, only what
+   * was added is looked at (the whole page when nothing on it is new).
    */
   const capture = async (): Promise<Captured> => {
     const from = readOn.current;
+    const story = defaultClipTarget(here.current.url, clipFor);
+    const saved = story && savedChapters(story.key);
     if (from) {
-      const story = defaultClipTarget(here.current.url, clipFor);
       try {
-        return await pageApi.capture({ story: story?.local.clip.storyTitle ?? story?.title ?? '', pageTitle: from.title, url: cleanClipUrl(from.url) });
+        return await pageApi.capture({ story: story?.local.clip.storyTitle ?? story?.title ?? '', pageTitle: from.title, url: cleanClipUrl(from.url) }, saved);
       } catch (e) {
         if ((e as { code?: unknown }).code !== 'empty') throw e;
       }
     }
-    return pageApi.capture();
+    return pageApi.capture(undefined, saved);
   };
 
   /** Scrolls on for a chapter the page adds by itself. */
@@ -292,10 +296,17 @@ export default function WebScreen() {
       let andNext = false;
       try {
         const got = await capture();
+        const { already } = got.book;
+        // Nothing but saved chapters: adding them again helps nobody (a page clipped before says so in the preview).
+        if (already?.all && !findClippedPage(got.url)) {
+          toast(stillShows(already.chapters[already.chapters.length - 1]));
+          return;
+        }
         const story = next ? defaultClipTarget(got.url, clipFor) : undefined;
         if (story && clipSettings().quick && !got.book.continues && !clipOddity(got.book, got.url, story)) {
           const first = await appendClip(story.key, got.book, got.url);
-          toast(`Added chapter ${first}`, 'success');
+          const left = alreadySaved(got.book);
+          toast(`Added chapter ${first}${left ? `, without ${left}: the story has it already` : ''}`, 'success');
           setClipFor(story.key);
           andNext = true;
         } else setResult({ ...got, mode: next ? 'next' : 'clip' });
@@ -330,6 +341,7 @@ export default function WebScreen() {
           },
           append: appendClip,
           extend: extendClip,
+          saved: savedChapters,
           now: Date.now,
           sleep,
           random: Math.random,

@@ -52,7 +52,7 @@ jest.mock('expo-router', () => ({
 import { router } from 'expo-router';
 import { Alert } from 'react-native';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
-import WebScreen, { CLIP_NOTICE, CLIP_TIMEOUT_MS, NO_NEXT } from '../src/app/web';
+import WebScreen, { CLIP_NOTICE, CLIP_TIMEOUT_MS, NO_NEXT, stillShows } from '../src/app/web';
 import * as Clipboard from 'expo-clipboard';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { AppState } from 'react-native';
@@ -378,6 +378,37 @@ describe('Clip & next and Clip the next chapters', () => {
     await answerClip(3, CH3);
     await until(() => libraryStore.get().stories[key].chapters === 3, 'chapter 3');
     expect(libraryStore.get().stories[key].chapterTitles![2]).toBe('Chapter 3');
+  });
+
+  it('after the user scrolled on themselves, clips the new chapter and not the ones above it again', async () => {
+    const para = (n: number, i: number) => `<p>${Array.from({ length: 20 }, (_, k) => `w${n}x${i}y${k}`).join(' ')}.</p>`;
+    const chapter = (n: number) => `<div><div>Chapter ${n}</div><div>${[0, 1, 2, 3, 4, 5].map((i) => para(n, i)).join('')}</div></div>`;
+    const answer = async (html: string, url: string, title: string) => {
+      const all = captures();
+      await post({ type: CLIP_MESSAGE, nonce: nonceOf(all[all.length - 1]), url, title, html: `<html><body><main>${html}</main></body></html>` }, url);
+    };
+    const html = [0, 1, 2, 3, 4, 5].map((i) => para(1, i)).join('');
+    const key = await commitClip(
+      { kind: 'html', generator: 'clip', title: 'Glass Orchard', authors: [], words: 120, chapters: [{ title: 'Chapter 1', html, words: 120 }], images: [], warnings: [] },
+      { url: CH1 },
+    );
+    updateSource('local', { clipNoticeSeen: true, clipQuick: true });
+    await render({ url: CH1, clipFor: key });
+    // The address moved on, the text hasn't: nothing is added, and it says what to do.
+    await goTo(CH2);
+    await press('Clip & next');
+    await answer(chapter(1), CH2, 'Glass Orchard - Chapter 2');
+    await until(() => (toast as jest.Mock).mock.calls.some((c) => c[0] === stillShows('Chapter 1')), 'the message');
+    expect(libraryStore.get().stories[key].chapters).toBe(1);
+
+    await press('Clip & next');
+    await answer(chapter(1) + chapter(2), CH2, 'Glass Orchard - Chapter 2');
+    await until(() => libraryStore.get().stories[key].chapters === 2, 'chapter 2');
+    const added = chapterRows.get(`${key}#2`)!.html;
+    expect(added).toContain('w2x0y0');
+    expect(added).toContain('w2x5y19');
+    expect(added).not.toContain('w1x');
+    expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^Added chapter 2, without “Chapter 1” \(about \d+ words\)/), 'success');
   });
 
   it('runs from the ⋯ menu with a banner, keeps the screen on, pauses in the background and stops on Stop', async () => {

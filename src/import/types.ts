@@ -66,6 +66,11 @@ export interface ImportedBook {
   identifiers?: string[];
   /** A clip of text a page added: it goes on with the chapter before rather than starting one. */
   continues?: boolean;
+  /**
+   * A clip of a page that still shows chapters its story has: their titles and about how many words were
+   * left out of the book. `all`: nothing else is on the page (the book is then the page as it is).
+   */
+  already?: { chapters: string[]; words: number; all?: boolean };
   /** Things the user may want to know (skipped images, a page holding one chapter of many…). */
   warnings: string[];
 }

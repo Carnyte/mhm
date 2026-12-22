@@ -10,8 +10,9 @@ import * as player from '../audio/player';
 import { playerStore } from '../audio/state';
 import { chapterStore, kv } from '../db/kv';
 import { invalidate } from '../hooks/useQuery';
-import { wordsOfHtml } from '../import/build';
+import { aboutWords, wordsOfHtml } from '../import/build';
 import { cleanClipUrl, clipStoryTitle, sameClipStory } from '../import/clip';
+import type { SavedLookup } from '../import/savedText';
 import type { ImportedBook } from '../import/types';
 import { hostOf } from '../net/httpCore';
 import type { StoryKey } from '../sources/keys';
@@ -56,6 +57,25 @@ export function findClippedPage(url: string): { story: ClippedStory; chapter: nu
     if (i >= 0) return { story, chapter: i + 1 };
   }
   return undefined;
+}
+
+/** A clipped story's saved chapters, from the last one back, to tell what a page still shows of them. */
+export function savedChapters(key: StoryKey): SavedLookup {
+  return async (back) => {
+    const story = libraryStore.get().stories[key];
+    const n = isClipped(story) ? story.chapters - back : 0;
+    if (!isClipped(story) || n < 1) return undefined;
+    const html = await chapterStore.get(key, n).catch(() => undefined);
+    return { title: story.chapterTitles?.[n - 1] ?? `Chapter ${n}`, html: html ?? '', url: story.local.clip.urls[n - 1] };
+  };
+}
+
+/** What a clip left out because the story has it: "“Chapter 1” (about 2,100 words)". */
+export function alreadySaved(book: ImportedBook): string | undefined {
+  const a = book.already;
+  if (!a || a.all) return undefined;
+  const names = a.chapters.length > 2 ? `“${a.chapters[0]}” to “${a.chapters[a.chapters.length - 1]}”` : a.chapters.map((t) => `“${t}”`).join(' and ');
+  return `${names} (${aboutWords(a.words)})`;
 }
 
 const bytesOf = (book: ImportedBook) => strToU8(book.chapters.map((c) => c.html).join('\n'));
@@ -193,7 +213,8 @@ export async function undoLastClip(key: StoryKey): Promise<void> {
  * Undefined when nothing looks odd.
  */
 export function clipOddity(book: ImportedBook, url: string, story: ClippedStory): string | undefined {
-  const dup = findClippedPage(url);
+  // A page that goes on with new chapters under one address isn't a page clipped before.
+  const dup = book.already && !book.already.all ? undefined : findClippedPage(url);
   if (dup) return `You clipped this page already (chapter ${dup.chapter} of “${dup.story.title}”).`;
   if (book.warnings.length) return book.warnings[0];
   if (book.chapters.length > 1) return `This page shows ${book.chapters.length} chapters.`;

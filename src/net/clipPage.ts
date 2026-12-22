@@ -4,6 +4,7 @@
 
 import type { AutoClipPage, Captured, CaptureAsk, PageProbe, ReadOn } from '../features/autoClip';
 import { parseClip } from '../import/clip';
+import type { SavedLookup } from '../import/savedText';
 import { CLIP_MESSAGE, clipScript } from './clipScript';
 import { findNextScript, NEXT_MESSAGE, pressNextScript } from './nextScript';
 import { READ_ON_MAX_MS, readOnScript } from './readOnScript';
@@ -47,14 +48,14 @@ export function clipPage(ask: Ask): Omit<Required<AutoClipPage>, 'state'> {
       // Whatever loaded, a lock notice or a bot check on the page now counts.
       return { ...(await probe()), grown: m.grown === true, same: m.same === true, from: fromOf(m) };
     },
-    /** The page as shown (or only what's new on it), made into a book. The HTML is parsed, never logged or stored. */
-    capture: async (part?: CaptureAsk): Promise<Captured> => {
+    /** The page as shown (or only what's new on it), without the chapters `saved` finds on it, made into a book. The HTML is parsed, never logged or stored. */
+    capture: async (part?: CaptureAsk, saved?: SavedLookup): Promise<Captured> => {
       const m = await ask(CLIP_MESSAGE, (nonce) => clipScript(nonce, undefined, { fresh: !!part }));
       if (typeof m.html !== 'string') throw new Error(captureError(m.error));
       const url = String(m.url);
       if (!/^https:\/\//i.test(url) || isNativeHost(url)) throw new Error('This page can’t be clipped here.');
       const title = typeof m.title === 'string' ? m.title : undefined;
-      const book = await parseClip(m.html, url, { title, capped: m.capped === true, part });
+      const book = await parseClip(m.html, url, { title, capped: m.capped === true, part, saved });
       return { book, url };
     },
   };
