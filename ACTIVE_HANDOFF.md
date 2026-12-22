@@ -8,16 +8,19 @@
 data"). Before it: `89020c1` EP-6 rotation, `b4f5ce8` page-mode places, `c40019d` P6 AO3 login.
 
 ## State
-- Pushed, ready to install (T1, JavaScript only, **no prebuild**: no app.json / plugin / native
+- **On the phone since 2026-12-21 (Mac's local date)**: a Release build at `db84904`, installed over the old copy from
+  the user's Mac through Remote Control (opens and keeps running; nothing in it tried by the user
+  yet). The free profile lasts 7 days: reinstall by about 2026-12-28.
+- The update was T1 ( JavaScript only, **no prebuild**: no app.json / plugin / native
   dependency change; react-native-webview was already installed). Nothing half-done.
 - **Reliability pass** (user, 2026-12-21: "improve everything by 100000000x"; `docs/reader.md` EP-7,
   `docs/library_updates.md` §10.4, `docs/database_schema.md` §10.6): leaving the reader before a chapter
   loads keeps the saved place; Cancel / Remove download really stop it; a restored backup brings the
   newer reading place; one damaged record costs only itself; very deep pages import; the cover's line
-  stays off the title. No new features, no stored-data change. **Not yet on the phone**.
+  stays off the title. No new features, no stored-data change. Installed, not tried yet.
 - **P6 started** at the user's request ("Build ao3 login", 2026-11-01; recorded in
-  `docs/history.md`, answers OQ-2 for AO3). Built, tests and headless Chromium only, **not yet on
-  the phone**:
+  `docs/history.md`, answers OQ-2 for AO3). Built, tests and headless Chromium only; installed
+  2026-12-21, **login not tried yet**:
   - More → **AO3 account** (also in the classic Account tab under "Other accounts"):
     `src/app/account/[source].tsx`. Logged out: Log in, Request an invitation. Logged in:
     username, Log out, the user's AO3 pages (dashboard, subscriptions, bookmarks, history,
@@ -54,7 +57,7 @@ data"). Before it: `89020c1` EP-6 rotation, `b4f5ce8` page-mode places, `c40019d
    back a few times (one page, same words, a swipe turns one page); leave a chapter mid-way
    (and once on its last page), close the reader or the app, reopen → the same page. If it's still
    off, ask which story / chapter and whether they changed Aa or rotated; `docs/reader.md` EP-4.
-1. Ask the user to install (T1) and try AO3 login: AO3L-A1 (log in → username shows in More),
+1. Ask the user to try AO3 login (installed): AO3L-A1 (log in → username shows in More),
    AO3L-A2 (a restricted work opens and downloads), AO3L-A5 (log out → More says Not signed in;
    then a restricted work asks to log in again). Risks to watch: the WebView's cookie reaching
    native requests (the screen then says "FicShelf's own requests don't carry the login yet"),
