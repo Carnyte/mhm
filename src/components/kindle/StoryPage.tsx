@@ -23,6 +23,7 @@ import { markChapterRead, newChapterCount, readingSpot, type LibraryStory } from
 import { useStore } from '../../state/store';
 import { useTheme } from '../../theme';
 import { formatDate, formatNumber, relativeTime } from '../../utils/format';
+import { ClipDoubts } from '../ClipDoubts';
 import { Cover } from '../Cover';
 import { showActions } from '../Sheet';
 import { TagGroups } from '../TagGroups';
@@ -183,6 +184,8 @@ export function KindleStoryPage({
               <Ionicons name="chevron-forward" size={16} color={c.textMuted} />
             </Pressable>
           )}
+
+          {owned && <ClipDoubts storyKey={key} lib={lib} busy={clipping?.state === 'running'} />}
 
           {(story.series ?? []).map((sr) => {
             const route = ui.seriesRoute?.(sr);

@@ -61,6 +61,7 @@
   ignored when the record has ids; **`ffn` and `ao3` bags are merged, not replaced (add new site bags
   there)**; a record failing `keep()` (`inLibrary || followed || favorited || downloaded || lastReadAt`)
   is deleted; `persistStory` writes `story:<key>` (FFN also a numeric `id`).
+- kv, new 2026-12-23: `clipFine:<StoryKey>` = ids of the clip check's doubts the user called fine (`docs/clipping/p-clip4.md` G-2); deleted with the story.
 - kv, new 2026-12-23: `stats:<YYYY-MM-DD>` = `DayStats {read, listen (ms), words, heard, chapters, stories: {key: ms}}` by local day, checked by
   `normalizeDay`, deleted with the reading history; `backupNote` = `{at, later}` (last full backup, last "Not now"); setting `keepStats`
   (missing = on). An older build ignores all three.

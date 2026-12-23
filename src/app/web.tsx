@@ -33,7 +33,8 @@ import { AutoClip, MESSAGES, waitForNextChapter, type AutoClipStatus, type Captu
 import { MAX_CLIP_RUN, runSizeOptions } from '../features/clipPace';
 import { clipEngine, clipJobsStore } from '../features/clipJobs';
 import { clipReport } from '../features/clipReport';
-import { alreadySaved, appendClip, cleanClipUrl, clipOddity, defaultClipTarget, extendClip, findClippedPage, savedChapters } from '../features/clips';
+import { doubtSummary } from '../features/clipCheck';
+import { alreadySaved, appendClip, cleanClipUrl, clipDoubts, clipOddity, clippedSoFar, defaultClipTarget, extendClip, findClippedPage, savedChapters } from '../features/clips';
 import { absolute } from '../ffn/urls';
 import { parseClip } from '../import/clip';
 import { bridge } from '../net/bridge';
@@ -353,6 +354,12 @@ export default function WebScreen() {
           onChange: (st) => {
             setRun(st);
             if (st.key) setClipFor(st.key);
+            // The run's last word: whether the chapters look right.
+            if (st.state === 'finished' && st.key && st.saved) {
+              clipDoubts(st.key)
+                .then((d) => d.length && setRun((now) => (now === st ? { ...st, message: `${st.message} ${doubtSummary(d)}` } : now)))
+                .catch(() => {});
+            }
           },
         },
         { key: story?.key, count, pace: clipSettings().pace },
@@ -397,6 +404,8 @@ export default function WebScreen() {
           input.scrollError = errorMessage(e);
         }
       }
+      const story = defaultClipTarget(here.current.url, clipFor);
+      if (story) input.soFar = await clippedSoFar(story.key).catch(() => undefined);
       await Clipboard.setStringAsync(clipReport(input));
       toast('Copied what Clip sees (no story text). Paste it into a message to report this site.', 'success');
     } catch (e) {
@@ -662,7 +671,7 @@ function RunBanner({
       <View style={styles.row}>
         {s.state === 'running' ? <ActivityIndicator color={c.accent} /> : <Ionicons name={s.state === 'finished' ? 'checkmark-circle' : 'pause-circle'} size={20} color={c.accent} />}
         <View style={{ flex: 1 }}>
-          <T size={14} weight="600" numberOfLines={3}>
+          <T size={14} weight="600" numberOfLines={6}>
             {head}
           </T>
           <T muted size={12} numberOfLines={2}>

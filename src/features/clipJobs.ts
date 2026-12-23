@@ -68,6 +68,8 @@ export interface ClipJobDeps {
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
+  /** Looks the story over once a job ended: what's worth telling the user, '' when nothing is. */
+  check?(key: StoryKey): Promise<string>;
   /** A job finished or stopped (a toast in the app). */
   onEnded?: (job: ClipJob) => void;
 }
@@ -304,6 +306,18 @@ class ClipEngine {
     run.start().catch(() => {});
   }
 
+  /** A job's last word, with what the finished chapters look like. */
+  private async ended(job: ClipJob, deps?: ClipJobDeps) {
+    if (deps?.check && job.key && job.saved) {
+      const odd = await deps.check(job.key).catch(() => '');
+      if (odd && jobOf(job.id)?.state === job.state) {
+        patchJob(job.id, { message: `${job.message ?? ''} ${odd}`.trim() });
+        job = jobOf(job.id) ?? job;
+      }
+    }
+    deps?.onEnded?.(job);
+  }
+
   private onStatus(id: string, st: AutoClipStatus) {
     if (id !== this.currentId) return;
     clipRunStore.set((s) => ({ ...s, id, status: st }));
@@ -324,11 +338,12 @@ class ClipEngine {
       patchJob(id, { ...base, state: this.cancelling === id ? 'stopped' : 'done', message: st.message });
       this.cancelling = undefined;
       const ended = jobOf(id);
+      const deps = this.deps;
       this.run = undefined;
       this.currentId = undefined;
       clipRunStore.set({ visible: false });
       this.host?.show(false);
-      if (ended) this.deps?.onEnded?.(ended);
+      if (ended) void this.ended(ended, deps);
       setTimeout(() => this.pump(), 0);
     }
   }

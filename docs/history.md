@@ -124,6 +124,7 @@ every open question with its default. The user's next install is T2 (prebuild) b
 | 2026-12-23 | e17a796, 548850f | "Try taking that exact story link … and try clipping it for real. Don't even do like a hallucination test": done in the app in the simulator on their Mac, compared with the site, fixed, installed |
 | 2026-12-23 | — | "in our phase 1 put the fact that we want something like a global clipping tool, so more tests and more building is required": P-CLIP4 made the first phase (`docs/clipping/p-clip4.md`) |
 | 2026-12-23 | — | "continue on phase one, heres the link" (Novelpia viewer 833813): the real test built as a tool. "go ahead" to running it on their Mac: Novelpia 10 of 10 chapters whole |
+| 2026-12-23 | — | Offered the install with the "NEXT CHAPTER" fix: "i want to keep building for now". Built: clips that check themselves (G-2) |
 
 ---
 

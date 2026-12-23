@@ -17,6 +17,7 @@
 import { existsSync, writeFileSync } from 'fs';
 import type { BrowserContext, Page } from 'playwright-core';
 import { AutoClip, MESSAGES, type AutoClipPage, type AutoClipStatus } from '../src/features/autoClip';
+import { chapterPrint, checkChapters } from '../src/features/clipCheck';
 import { parseClip } from '../src/import/clip';
 import { clipPage } from '../src/net/clipPage';
 import { clipScript } from '../src/net/clipScript';
@@ -441,6 +442,8 @@ async function main() {
     for (const [name, x] of Object.entries({ 'SPA reader': spa, 'page per chapter': plain, 'scrolling reader': scr, 'one address': boxed, 'Next puts it below': under })) {
       const r = compareRun(savedOf(x), x.pages, x.saved.length);
       check(`yardstick: ${name} is whole`, r.ok, r.ok ? '' : verdict(r, true));
+      const odd = checkChapters(savedOf(x).map((c) => chapterPrint(c.title, c.html)));
+      check(`the app’s own check: nothing odd about ${name}`, !odd.length, odd.map((d) => d.text).join(' '));
     }
     const damage: [string, RegExp, (c: ReturnType<typeof savedOf>) => void][] = [
       ['a paragraph gone', /missing/, (c) => (c[1].html = c[1].html.replace(/<p>L4 paragraph 7 .*?<\/p>/, ''))],

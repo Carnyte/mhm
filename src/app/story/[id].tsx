@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import * as player from '../../audio/player';
 import { AdultGateSheet, useAdultGate } from '../../components/ao3/AdultGateSheet';
+import { ClipDoubts } from '../../components/ClipDoubts';
 import { Cover } from '../../components/Cover';
 import { KindleStoryPage } from '../../components/kindle/StoryPage';
 import { showActions, toast } from '../../components/Sheet';
@@ -246,6 +247,8 @@ export default function StoryScreen() {
             <Ionicons name="chevron-forward" size={16} color={c.textFaint} />
           </Pressable>
         )}
+
+        {owned && <ClipDoubts storyKey={key} lib={lib} busy={clipping?.state === 'running'} style={{ alignSelf: 'auto', marginHorizontal: 16, marginBottom: 8 }} />}
 
         {(story.series ?? []).map((sr) => {
           const route = ui.seriesRoute?.(sr);

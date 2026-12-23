@@ -4,6 +4,7 @@
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { chapterPrint, checkChapters } from '../../src/features/clipCheck';
 import { compareRun, verdict, type Saved } from './compare';
 import { outline, type PageText } from './pageText';
 
@@ -20,6 +21,9 @@ for (const s of result.steps) console.log(`  ${s.step}: ${s.message ?? `${s.aske
 if (result.error) console.log(`  error: ${result.error}`);
 const r = compareRun(result.chapters, pages, result.asked);
 console.log(verdict(r, flags.includes('--show')));
+// What the app itself would tell the user: on a run without a fault, anything here is a false alarm to look into.
+const odd = checkChapters(result.chapters.map((c) => chapterPrint(c.title, c.html)));
+console.log(`The app’s own check: ${odd.length ? odd.map((d) => `\n  ${d.chapter}. ${d.text}`).join('') : 'nothing odd'}`);
 const events = json('events.json') as Record<string, unknown>[];
 console.log('Controls: ' + JSON.stringify({ ...events.find((e) => e.what === 'controls'), at: undefined, what: undefined }));
 if (!r.ok) for (const e of events) if (e.what !== 'controls') console.log(`  ${new Date(Number(e.at)).toISOString().slice(11, 19)} ${JSON.stringify({ ...e, at: undefined })}`);

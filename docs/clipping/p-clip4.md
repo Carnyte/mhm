@@ -28,7 +28,7 @@ chapter once, under its own name and number, without the boxes around it; or Fic
 |---|---|
 | m.webnovel.com | **Clipped for real**: 10 chapters in a row and 19 more, compared with the site's own text (`README.md`, end). No locked chapter seen |
 | global.novelpia.com | **Clipped for real**: episodes 1 to 10 of one story, not logged in, each compared with the page (G-5 below). No locked or login-only episode met |
-| Any other site | Made-up pages only (`scripts/clip-check.ts`, 76 checks) |
+| Any other site | Made-up pages only (`scripts/clip-check.ts`, 81 checks) |
 
 "Supported" means the first row: run by the app on the site itself and compared. Made-up pages keep it working; they don't prove it.
 
@@ -38,12 +38,23 @@ chapter once, under its own name and number, without the boxes around it; or Fic
       Fresh, continued later, and Clip & next by hand. Ends by deleting its copy, its simulator and all story text. (How it was done by hand: `README.md`, end.)
       The comparison can't lean on one site's markup (WebNovel's `content-<id>` boxes): it needs the page's visible text per chapter.
       Built and run on the Mac 2026-12-23 (`4711650`), all but Clip & next tapped by hand: `node scripts/real-clip/run.mjs <link>` there; "The real test" below.
-- [ ] G-2 The app checks its own clips: a skipped number, two chapters of one name, one far shorter than the others, text that
+- [x] G-2 The app checks its own clips: a skipped number, two chapters of one name, one far shorter than the others, text that
       opens or ends like the one before. It says so on the story and in the run; "What Clip sees" reports it without story text.
+      Built 2026-12-23, not on the phone yet: "How clips check themselves" below.
 - [ ] G-3 Real runs, Novelpia first (done 2026-12-23), then the sites the user names (one or two links each, free chapters).
 - [ ] G-4 Fix the pattern, not the site: each failure becomes a made-up page with the real structure in `clip-check.ts`, failing first
       (R-7). A rule for one site's name only as a last resort, written down with why.
 - [ ] G-5 A list in this file of sites tried for real, with date, build and result; what fails is listed too.
+
+## How clips check themselves (G-2)
+- `src/features/clipCheck.ts` (pure): kinds `gap`, `order`, `name`, `repeat`, `empty`, `short`, `cut` (stops in mid-sentence), `lines` (the same last line on most
+  chapters). Doubts, not errors: new parts from 1, chapters without a number, notes and interludes, short recaps don't count.
+- `clips.ts` `clipDoubts(key)`: reads the saved chapters (prints of unchanged ones are remembered while the app runs). Nothing is stored but what the
+  user called fine: kv `clipFine:<StoryKey>` (ids; goes with the story, not in backups).
+- Shown: a line on the story's page (`ClipDoubts`, both looks; waits while a background job is adding chapters), the last word of a
+  background job and of "Clip the next chapters", a line in "What Clip sees" (kinds and numbers only).
+- "Clip & next" with "save without asking" shows the preview when the number jumps (`clipOddity`).
+- The real test prints it too: on a run without a fault, any doubt is a false alarm to look into. **Not seen on real chapters yet.**
 
 ## The real test (`scripts/real-clip/`)
 On the Mac, in `~/ficshelf`: `node scripts/real-clip/run.mjs https://…` (2026-12-23: 5 minutes to build, 3 to clip 10 chapters). Options: top of the file.

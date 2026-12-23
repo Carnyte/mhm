@@ -15,7 +15,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { toast } from '../components/Sheet';
 import { clipEngine, clipJobsStore, clipRunStore, type ClipHostApi, type ClipJob } from '../features/clipJobs';
-import { appendClip, commitClip, extendClip, findClippedPage, savedChapters } from '../features/clips';
+import { doubtSummary } from '../features/clipCheck';
+import { appendClip, clipDoubts, commitClip, extendClip, findClippedPage, savedChapters } from '../features/clips';
 import { useStore } from '../state/store';
 import { clipPage, type Ask } from './clipPage';
 import { CLIP_MESSAGE } from './clipScript';
@@ -94,6 +95,7 @@ export function ClipHost() {
         return hit ? { title: hit.story.title, chapter: hit.chapter } : undefined;
       },
       findClippedKey: (url) => findClippedPage(url)?.story.key,
+      check: async (key) => doubtSummary(await clipDoubts(key)),
       onEnded: (j) => toast(endedMessage(j), j.state === 'done' ? 'success' : 'info'),
     });
     const sub = AppState.addEventListener('change', (st) => clipEngine.setActive(st === 'active'));

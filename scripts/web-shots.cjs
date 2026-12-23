@@ -11,6 +11,7 @@
 // only those screenshots; EMPTY=1 starts with an empty library; SETTINGS_JSON='{...}' adds settings
 // (e.g. '{"libraryView":"list"}'); SUFFIX=x adds "-x" to the file names; CLICK='Label|Label'
 // taps elements by accessibility label first; TAP='x,y|x,y' taps the screen; SCROLL=600 scrolls;
+// ODD=1 gives the first story a skipped number and a very short chapter ("Worth a look");
 // AO3_USER=name seeds an AO3 login (kv session:ao3, the username only). File names: <light|dark>[-<look>]-<route>.png.
 
 const http = require('http');
@@ -52,6 +53,7 @@ const STORIES = {
   'local:s2': story('s2', 'Salt Road', 'M. Okafor', 9, 30, 120000, 2),
   'local:s3': story('s3', 'A Lantern for the Drowned', 'Ines Varga', 2, 18, 76000),
 };
+if (process.env.ODD) STORIES['local:s1'].chapterTitles = STORIES['local:s1'].chapterTitles.map((t, i) => (i < 6 ? t : `Chapter ${i + 2}`));
 const look = process.env.LOOK === 'kindle' || process.env.LOOK === 'classic' ? process.env.LOOK : undefined;
 const extra = process.env.SETTINGS_JSON ? JSON.parse(process.env.SETTINGS_JSON) : {};
 const SETTINGS = { appearance: 'system', ...(look ? { look } : {}), whatsNewSeen: 99, onboarded: true, settingsVersion: 2,
@@ -65,16 +67,16 @@ const ROUTES = [['home', '/'], ['search', '/search'], ['library', '/library'], [
   const executablePath = process.env.CHROMIUM_PATH || ['/opt/pw-browsers/chromium-1194/chrome-linux/chrome', '/opt/pw-browsers/chromium'].find((p) => fs.existsSync(p));
   const browser = await chromium.launch({ executablePath });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: scheme, hasTouch: !!process.env.TAP });
-  await ctx.addInitScript(([settings, stories, para, ao3User]) => {
+  await ctx.addInitScript(([settings, stories, para, ao3User, odd]) => {
     localStorage.setItem('ficshelf:settings', JSON.stringify(settings));
     localStorage.setItem('ficshelf:schemaVersion', '2');
     if (ao3User) localStorage.setItem('ficshelf:session:ao3', JSON.stringify({ username: ao3User, checkedAt: Date.now() }));
     if (stories === null) return;
     for (const [k, v] of Object.entries(stories)) {
       localStorage.setItem(`ficshelf:story:${k}`, JSON.stringify(v));
-      for (let n = 1; n <= v.chapters; n++) localStorage.setItem(`ficshelf:ch:${k}:${n}`, Array.from({ length: 14 }, () => `<p>${para.repeat(3)}</p>`).join(''));
+      for (let n = 1; n <= v.chapters; n++) localStorage.setItem(`ficshelf:ch:${k}:${n}`, Array.from({ length: odd && k === 'local:s1' && n === 9 ? 1 : 14 }, (_, i) => `<p>${para.repeat(3)} It was bell ${n * 100 + i} of that night.</p>`).join(''));
     }
-  }, [SETTINGS, process.env.EMPTY ? null : STORIES, PARA, process.env.AO3_USER || '']);
+  }, [SETTINGS, process.env.EMPTY ? null : STORIES, PARA, process.env.AO3_USER || '', !!process.env.ODD]);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('page error:', String(e).slice(0, 200)));
   const only = process.env.ONLY ? process.env.ONLY.split(',') : null;

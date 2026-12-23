@@ -25,6 +25,8 @@ export interface ClipReportInput {
   /** What came of scrolling to the end, on a page without a usable Next. */
   scroll?: ReadOnMessage;
   scrollError?: string;
+  /** The story the page is clipped for, looked over (clippedSoFar: numbers only). */
+  soFar?: string;
 }
 
 const n = (x: number) => x.toLocaleString('en-US');
@@ -63,5 +65,6 @@ export function clipReport(r: ClipReportInput): string {
     lines.push(`Scrolling to the end: ${s.error ? 'hit an error' : grew} · ${n(s.screens)} screens long · scrolls ${s.box ? 'in a box of its own' : 'with the page'}`);
     if (s.grown) lines.push(`Address: ${s.url === s.from.url ? 'stayed the same' : 'changed'}`);
   } else if (r.scrollError) lines.push(`Scrolling to the end: ${r.scrollError}`);
+  if (r.soFar) lines.push(r.soFar);
   return lines.join('\n');
 }

@@ -102,7 +102,7 @@ export function SheetHost() {
                       style={({ pressed }) => [styles.action, { borderColor: c.border, backgroundColor: pressed ? c.surfaceAlt : 'transparent' }]}
                     >
                       {a.icon && <Ionicons name={a.icon} size={20} color={a.destructive ? c.danger : c.text} />}
-                      <Text style={{ color: a.destructive ? c.danger : c.text, fontSize: 16 }}>{a.label}</Text>
+                      <Text style={{ flexShrink: 1, color: a.destructive ? c.danger : c.text, fontSize: 16 }}>{a.label}</Text>
                     </Pressable>
                   ))}
                 </ScrollView>
