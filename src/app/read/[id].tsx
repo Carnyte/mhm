@@ -652,7 +652,8 @@ export default function ReaderScreen() {
       {panel === 'find' && (
         <View style={[styles.find, { top: insets.top + 56, backgroundColor: chromeColor, borderColor: theme.muted + '44' }]}>
           <TextInput
-            autoFocus={!params.find}
+            // Come for a line already found: no keyboard over it.
+            autoFocus={!findQuery}
             value={findQuery}
             onChangeText={(q) => {
               setFindQuery(q);

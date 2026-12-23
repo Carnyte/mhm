@@ -12,6 +12,7 @@ import { toast } from '../components/Sheet';
 import { Notice } from '../components/states';
 import { Button, haptic, ProgressBar, Row, Section, T } from '../components/ui';
 import { backupBytes, makeFullBackup, storiesWithText, type MadeBackup } from '../features/fullBackup';
+import { noteBackup } from '../state/lastBackup';
 import { exportBackup, useLibrary } from '../state/library';
 import { useTheme } from '../theme';
 import { errorMessage, formatBytes, formatFull, pluralize } from '../utils/format';
@@ -50,6 +51,8 @@ export default function BackupScreen() {
   const share = async (b: MadeBackup) => {
     try {
       await Sharing.shareAsync(b.uri, { mimeType: 'application/octet-stream', dialogTitle: 'Save library backup', UTI: 'com.ficshelf.backup' });
+      // Been through the share sheet: as near as the app can tell to "kept".
+      noteBackup(b.began);
     } catch (e) {
       toast(`Couldn’t open the share sheet: ${errorMessage(e)}`, 'error');
     }

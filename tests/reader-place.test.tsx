@@ -170,6 +170,14 @@ describe('what else the reader keeps', () => {
     post({ type: 'ready' });
     post({ type: 'ready' });
     expect(finds()).toHaveLength(1);
+    // Come for a line already found: no keyboard over it. Closed and opened again to type: with one.
+    const field = () => tree.root.findAll((n) => n.props.placeholder === 'Find in chapter')[0];
+    expect(field().props.autoFocus).toBe(false);
+    const press = (label: string) => act(() => tree.root.findAll((n) => n.props.accessibilityLabel === label && !!n.props.onPress)[0].props.onPress());
+    press('Close find');
+    post({ type: 'tap', zone: 'center' });
+    press('Find in chapter');
+    expect(field().props.autoFocus).toBe(true);
     act(() => tree.unmount());
   });
 });

@@ -189,7 +189,7 @@ Imported (and clipped) stories exist only on the phone and are not in backups; n
       in memory; no zip64 (over 4 GB or 65,000 parts is refused). Restoring only adds: text that's here stays, a clipped story gets
       the later chapters it lacks (same pages so far), AO3 downloads go under the site's current numbers. From outside: file names
       come from the normalized record, never the archive; chapters go through the sanitizer (`cleanChapter`);
-      checksums checked; a story with a bad part is left out and named. Not in it: settings, logins, listening places) `.ficshelf` full backup: a zip (fflate) with `backup.json` (`BackupFile`, new version),
+      the reminder counts a backup only once it has been through the share sheet, and a restore only if this phone has no older stories the file lacks; checksums checked; a story with a bad part is left out and named. Not in it: settings, logins, listening places) `.ficshelf` full backup: a zip (fflate) with `backup.json` (`BackupFile`, new version),
       `chapters/<key>/<n>.html` and `imports/<dir>/*` for local stories (**clipped stories included**),
       optionally site-story downloads (off by default). Restore through "Open in FicShelf" (`sniff.ts`
       sees a zip containing `backup.json`). `app.json`: `CFBundleDocumentTypes` adds

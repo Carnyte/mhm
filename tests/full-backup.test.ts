@@ -143,6 +143,20 @@ describe('a full backup', () => {
     expect(await chapterStore.list('ao3:9')).toEqual([]);
   });
 
+  it('has a story as it was when the backup began, though another chapter is clipped meanwhile', async () => {
+    fillPhone();
+    const real = chapterStore.list;
+    const spy = jest.spyOn(chapterStore, 'list').mockImplementation(async (k) => {
+      chapterRows.set('local:clip#3', { html: lorem('C3') });
+      return real(k);
+    });
+    await toNewPhone();
+    spy.mockRestore();
+    await (await openBackup(at(BACKUP))).restore();
+    expect(libraryStore.get().stories['local:clip']).toMatchObject({ chapters: 2, downloadedChapters: [1, 2] });
+    expect(await chapterStore.list('local:clip')).toEqual([1, 2]);
+  });
+
   it('names what it couldn’t read, and Cancel leaves no file', async () => {
     fillPhone();
     const real = chapterStore.getRow;
@@ -180,6 +194,14 @@ describe('restoring over a library in use', () => {
     expect(await (await openBackup(at(BACKUP))).restore()).toMatchObject({ failed: [] });
     expect(texts()).toMatchObject({ 'local:clip#1': '<p>Mine.</p>', 'local:clip#2': lorem('C2'), 'local:book#2': lorem('B2') });
     expect(libraryStore.get().stories['local:clip']).toMatchObject({ chapters: 2, chapterTitles: ['Mine', 'Two'], downloadedChapters: [1, 2], words: 20, local: { clip: { lastUrl: 'https://reads.example.com/2' } } });
+  });
+
+  it('doesn’t call a story backed up that the restored file hasn’t got', async () => {
+    fillPhone();
+    await toNewPhone();
+    put(story('local:mine', { downloaded: true, downloadedChapters: [1], chapters: 1, local: fileInfo('local:mine') }), [lorem('M1')]);
+    await (await openBackup(at(BACKUP))).restore();
+    expect(notBackedUp(Object.values(libraryStore.get().stories), backupNote.get().at).map((s) => s.key)).toContain('local:mine');
   });
 
   it('leaves a story alone that another file has replaced, or that was clipped from other pages', async () => {

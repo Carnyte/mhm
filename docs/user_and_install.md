@@ -99,7 +99,7 @@ re-run, but recreates `ios/` (redo B8, re-check Team and Release).
 | P-CLIP (`1cca7be`..`7546679`) | no |
 | `570b9ad` precompiled Expo modules off (`app.json` `usePrecompiledModules: false`) | yes; without it Xcode 27 (Swift 6.4) fails "Failed to build module 'ExpoModulesCore'; this SDK is not supported by the compiler" |
 | `ca4749f` Expo SDK 57 patch updates (expo-modules-jsi 57.1.3 etc.) | yes; without 57.1.3 Xcode 27 fails "Cannot find type '__ObjC::expo' in scope" in ExpoModulesJSI. The user's phone build used 57.1.3 installed by hand; the lockfile update isn't installed yet, so **the next install is T2** |
-| Full backup (2026-12-23): `app.json` declares the `.ficshelf` file type | yes: **the next install is T2**. Without it backups work from Settings, but Files doesn't offer FicShelf for them |
+| Full backup (2026-12-23): `app.json` declares the `.ficshelf` file type | yes: **the next install is T2**. Without it backups work from Settings, but Files doesn't offer FicShelf for them. Rehearsed in a throwaway copy 2026-12-23 (`expo prebuild -p ios --no-install`): the type is in Info.plist, entitlements stay empty |
 | P-CLIP2 (planned) | no (expo-keep-awake is already in) |
 
 Update templates to send the user:

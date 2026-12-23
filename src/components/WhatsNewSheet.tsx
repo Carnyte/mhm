@@ -1,5 +1,6 @@
 // A one-time "What's new" sheet (settings.whatsNewSeen), with what each release the user hasn't
-// seen added: version 5 is the Kindle-style look (with Classic one tap away, right there);
+// seen added: version 6 is the full backup, search inside stories, reading stats and Find on another
+// site; version 5 was the Kindle-style look (with Classic one tap away, right there);
 // version 4 was background clipping ("Clip the whole story" from a pasted first
 // chapter); version 3 was automatic clipping ("Clip & next", "Clip the next chapters"); version 2
 // was "Clip this page" for any website; version 1 was AO3, switched on for everyone, so its part
@@ -14,7 +15,7 @@ import { useTheme } from '../theme';
 import { Button, Segmented, T, type IconName } from './ui';
 
 /** Bump to show the sheet again for a later release (with new content). */
-export const WHATS_NEW_VERSION = 5;
+export const WHATS_NEW_VERSION = 6;
 
 function Point({ icon, text, color }: { icon: IconName; text: string; color?: string }) {
   const c = useTheme();
@@ -45,27 +46,51 @@ export function WhatsNewSheet() {
           What’s new
         </T>
         <T serif size={28} weight="600" style={{ marginTop: 6, lineHeight: 33 }}>
-          A calmer FicShelf
-        </T>
-        <T muted size={15} style={{ marginTop: 8, lineHeight: 21 }}>
-          FicShelf has a new look, made for reading: covers first, white space, one colour, and a page that fills the screen.
+          Keep it, find it, count it
         </T>
         <View style={{ marginTop: 20, gap: 14 }}>
-          <Point color={c.text} icon="home-outline" text="Home opens on the story you’re reading, with rows for new chapters, stories clipping and ones you added." />
-          <Point color={c.text} icon="library-outline" text="The Library is a shelf of covers (or a list), with one row of filters. Stories without a cover get one made from their title." />
-          <Point color={c.text} icon="book-outline" text="In the reader, tap the middle to show the controls and the edges to turn the page. Aa changes the page colour, size and font." />
-          <Point color={c.text} icon="compass-outline" text="Four tabs: Home, Library, Discover (search and the sites’ catalogues) and More. New chapters are on Home and in the Library’s New filter." />
-        </View>
-        <View style={[styles.card, { backgroundColor: c.surfaceAlt, borderColor: c.border, flexDirection: 'column', alignItems: 'stretch' }]}>
-          <T size={15} weight="600">
-            Look
-          </T>
-          <T muted size={13} style={{ marginTop: 2, marginBottom: 10 }}>
-            Prefer how it was? Pick Classic, here or any time in Settings → Appearance → Look. Nothing in your library changes.
-          </T>
-          <Segmented value={look} onChange={(v: Look) => updateSettings({ look: v })} options={(['kindle', 'classic'] as const).map((v) => ({ value: v, label: LOOK_LABELS[v] }))} />
+          <Point color={c.text} icon="archive-outline" text="Back up everything: More → Back up library makes one file with your whole library, imported and clipped stories included. Save it to iCloud Drive or your Mac; open it in FicShelf to bring it all back." />
+          <Point color={c.text} icon="search-outline" text="Search inside stories: find a line you remember in anything saved on this phone (More)." />
+          <Point color={c.text} icon="stats-chart-outline" text="Reading stats: time, words and days in a row, on this phone only. They start today (More)." />
+          <Point color={c.text} icon="swap-horizontal-outline" text="Find on another site: a story’s ⋯ menu looks for it on FanFiction.net or AO3 and brings your place along." />
+          <Point color={c.text} icon="notifications-outline" text="New chapters are listed by the day they came." />
         </View>
         <Button title="Start reading" icon="book-outline" style={{ marginTop: 22 }} onPress={done} />
+        <Button
+          title="Back up now"
+          icon="archive-outline"
+          kind="secondary"
+          style={{ marginTop: 10 }}
+          onPress={() => {
+            done();
+            router.push('/backup');
+          }}
+        />
+        {seen < 5 && (
+          <>
+            <T serif size={24} weight="600" style={{ marginTop: 32, lineHeight: 29 }}>
+              A calmer FicShelf
+            </T>
+            <T muted size={15} style={{ marginTop: 8, lineHeight: 21 }}>
+              FicShelf has a new look, made for reading: covers first, white space, one colour, and a page that fills the screen.
+            </T>
+            <View style={{ marginTop: 20, gap: 14 }}>
+              <Point color={c.text} icon="home-outline" text="Home opens on the story you’re reading, with rows for new chapters, stories clipping and ones you added." />
+              <Point color={c.text} icon="library-outline" text="The Library is a shelf of covers (or a list), with one row of filters. Stories without a cover get one made from their title." />
+              <Point color={c.text} icon="book-outline" text="In the reader, tap the middle to show the controls and the edges to turn the page. Aa changes the page colour, size and font." />
+              <Point color={c.text} icon="compass-outline" text="Four tabs: Home, Library, Discover (search and the sites’ catalogues) and More. New chapters are on Home and in the Library’s New filter." />
+            </View>
+            <View style={[styles.card, { backgroundColor: c.surfaceAlt, borderColor: c.border, flexDirection: 'column', alignItems: 'stretch' }]}>
+              <T size={15} weight="600">
+                Look
+              </T>
+              <T muted size={13} style={{ marginTop: 2, marginBottom: 10 }}>
+                Prefer how it was? Pick Classic, here or any time in Settings → Appearance → Look. Nothing in your library changes.
+              </T>
+              <Segmented value={look} onChange={(v: Look) => updateSettings({ look: v })} options={(['kindle', 'classic'] as const).map((v) => ({ value: v, label: LOOK_LABELS[v] }))} />
+            </View>
+          </>
+        )}
         {seen < 4 && (
           <>
             <T size={22} weight="800" style={{ marginTop: 32 }}>

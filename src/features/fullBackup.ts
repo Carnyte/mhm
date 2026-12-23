@@ -26,7 +26,7 @@ import { listZipFile, readFileEntry, type ByteSource, type ZipEntry } from '../i
 import { ZipWriter } from '../import/zipWrite';
 import { sourceOfKey, type StoryKey } from '../sources/keys';
 import { exportBackup, FULL_BACKUP_VERSION, importBackup, libraryStore, type BackupFile, type LibraryStory } from '../state/library';
-import { backupNote, noteBackup } from '../state/lastBackup';
+import { backupNote, notBackedUp, noteBackup } from '../state/lastBackup';
 import { mergeStats, statsStore } from '../state/stats';
 import { importDirName, importDirPath, putStoryFile, removeImportFiles, storyFileRef, storyFiles, writing } from './importFiles';
 import { pictureFiles, putPicture } from './pictures';
@@ -72,6 +72,8 @@ export async function backupBytes(stories: LibraryStory[]): Promise<number> {
 }
 
 export interface MadeBackup {
+  /** ms: what came onto the phone after this isn't in it. */
+  began: number;
   uri: string;
   name: string;
   bytes: number;
@@ -122,7 +124,11 @@ export async function makeFullBackup(o: { downloads?: boolean; onProgress?: Prog
       if (b.length) handle.writeBytes(b.byteLength === b.buffer.byteLength ? b : b.slice());
     });
     const lists = new Map<StoryKey, number[]>();
-    for (const s of stories) lists.set(s.key, await chapterStore.list(s.key));
+    for (const s of stories) {
+      const list = await chapterStore.list(s.key);
+      // A chapter clipped since the backup began isn't in the record that goes with these.
+      lists.set(s.key, s.source === 'local' ? list.filter((n) => n <= s.chapters) : list);
+    }
     const total = [...lists.values()].reduce((n, l) => n + l.length, 0);
     let done = 0;
     o.onProgress?.(0, total);
@@ -165,8 +171,7 @@ export async function makeFullBackup(o: { downloads?: boolean; onProgress?: Prog
     await zip.addAsync('backup.json', JSON.stringify(list), false, pause);
     zip.finish();
     ok = true;
-    noteBackup(began);
-    return { uri: file.uri, name, bytes: zip.length, stories: list.stories.length, withText: withText.size, chapters, left };
+    return { began, uri: file.uri, name, bytes: zip.length, stories: list.stories.length, withText: withText.size, chapters, left };
   } finally {
     handle.close();
     if (!ok) {
@@ -314,13 +319,22 @@ async function restoreFull(a: Archive, onProgress?: Progress): Promise<Restored>
     }
     const stories = importBackup(a.data, restored);
     mergeStats(a.data.stats);
-    // What came out of a backup is in one.
-    if (typeof a.data.exportedAt === 'number' && a.data.exportedAt <= Date.now() && a.data.exportedAt > (backupNote.get().at ?? 0)) noteBackup(a.data.exportedAt);
+    noteRestored(a, failed.length > 0);
     invalidate('story:');
     return { stories, added: restored.size, failed };
   } finally {
     for (const key of held) writing.delete(key);
   }
+}
+
+/** What came out of a backup is in one: no reminder for it. Not when this phone had stories of its own from before that aren't. */
+function noteRestored(a: Archive, incomplete: boolean) {
+  const at = a.data.exportedAt;
+  if (incomplete || typeof at !== 'number' || at > Date.now() || at <= (backupNote.get().at ?? 0)) return;
+  const inFile = new Set(a.packed.map((s) => s.key));
+  const all = Object.values(libraryStore.get().stories);
+  const since = new Set(notBackedUp(all, at));
+  if (notBackedUp(all, backupNote.get().at).every((s) => inFile.has(s.key) || since.has(s))) noteBackup(at);
 }
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);

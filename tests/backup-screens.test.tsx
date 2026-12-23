@@ -29,6 +29,7 @@ import BackupScreen from '../src/app/backup';
 import RestoreScreen from '../src/app/restore';
 import { chapterStore } from '../src/db/kv';
 import { handOff } from '../src/features/importHandoff';
+import { backupNote } from '../src/state/lastBackup';
 import { libraryStore, type LibraryStory } from '../src/state/library';
 
 jest.setTimeout(30_000);
@@ -63,6 +64,7 @@ beforeEach(() => {
   mem.clear();
   chapterRows.clear();
   jest.clearAllMocks();
+  backupNote.set({});
   libraryStore.set({ ...EMPTY, stories: { 'local:a': story } });
   chapterRows.set('local:a#1', { html: '<p>One.</p>' });
   chapterRows.set('local:a#2', { html: '<p>Two.</p>' });
@@ -100,7 +102,10 @@ it('says what’s missing before the file is shared', async () => {
   expect(text()).toContain('some of it is missing');
   expect(text()).toContain('“Paper Boats”, chapter 2');
   expect(shareAsync).not.toHaveBeenCalled();
+  // Made, but it hasn't been anywhere yet: the reminder stays.
+  expect(backupNote.get().at).toBeUndefined();
   await press('Save or share it');
+  expect(backupNote.get().at).toBeGreaterThan(0);
   expect(shareAsync).toHaveBeenCalledTimes(1);
   spy.mockRestore();
 });

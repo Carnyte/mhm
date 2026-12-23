@@ -1,5 +1,5 @@
-// What's new 5 (the Kindle-style look): shown once to anyone who hasn't seen it, with the choice of
-// look right there (Classic one tap away); older news only for those who missed it.
+// What's new 6 (full backup, search inside stories, stats, Find on another site): shown once to anyone who hasn't seen it, a backup
+// one tap away; older news (the look, with Classic right there) only for those who missed it.
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 jest.mock('../src/db/kv', () => require('./helpers/memoryKv').kvModule());
@@ -8,6 +8,7 @@ jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({
 jest.mock('../src/components/ui', () => ({ ...jest.requireActual('../src/components/ui'), haptic: jest.fn() }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), navigate: jest.fn() } }));
 
+import { router } from 'expo-router';
 import { Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { WHATS_NEW_VERSION, WhatsNewSheet } from '../src/components/WhatsNewSheet';
@@ -22,19 +23,36 @@ const press = (label: string) => {
 };
 afterEach(() => act(() => tree.unmount()));
 
+const show = (seen: number) => {
+  act(() => updateSettings({ whatsNewSeen: seen, look: undefined }));
+  act(() => {
+    tree = create(<WhatsNewSheet />);
+  });
+};
+
+it('tells someone who saw version 5 what came since, once, and offers the backup', () => {
+  show(5);
+  expect(WHATS_NEW_VERSION).toBe(6);
+  expect(texts().join()).toContain('Search inside stories');
+  expect(texts()).not.toContain('A calmer FicShelf');
+  press('Back up now');
+  expect(router.push).toHaveBeenCalledWith('/backup');
+  expect(settingsStore.get().whatsNewSeen).toBe(6);
+  expect(tree.toJSON()).toBeNull();
+});
+
 it('tells someone who saw version 4 about the new look and lets them keep Classic', () => {
   act(() => updateSettings({ whatsNewSeen: 4, look: undefined }));
   act(() => {
     tree = create(<WhatsNewSheet />);
   });
-  expect(WHATS_NEW_VERSION).toBe(5);
   expect(texts()).toEqual(expect.arrayContaining(['A calmer FicShelf', 'Look', 'Kindle-style', 'Classic', 'Start reading']));
   expect(texts()).not.toContain('Clip a whole story, in the background');
   expect(lookOf()).toBe('kindle');
   press('Classic');
   expect(lookOf()).toBe('classic');
   press('Start reading');
-  expect(settingsStore.get().whatsNewSeen).toBe(5);
+  expect(settingsStore.get().whatsNewSeen).toBe(6);
   expect(tree.toJSON()).toBeNull();
 });
 
