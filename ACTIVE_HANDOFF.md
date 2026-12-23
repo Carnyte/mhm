@@ -11,18 +11,16 @@
   kept running. The free signing runs out about **2026-12-28 to 30** (the date wasn't read): the app then doesn't open until it's
   installed again. The library stays as long as the app isn't deleted.
 - **Checks at the last code commit**: tsc clean · jest 96 suites, 1540 passed · lint clean (`check-keys: ok`) · clip-check 76/76 · iOS bundle exports.
-  Not built in Xcode since `548850f`.
+  Built for the simulator on the Mac (the clipping test); the phone still has `548850f`, JS only since (no prebuild).
 
 ## Next immediate task: phase 1, a global clipping tool (P-CLIP4)
-The user's goal (2026-12-23): clipping that works on reader sites in general; "more tests and more building is required". The
-**Novelpia link** came: `https://global.novelpia.com/viewer/833813`. Read `docs/clipping/p-clip4.md` (goal, steps, what's proven) and the end of `docs/clipping/README.md`
-(how the real test on WebNovel was run); for Novelpia also `docs/novelpia.md`.
-1. **G-3, first use of G-1's tool**: in `~/ficshelf` on the user's Mac, `git pull --autostash`, then
-   `node scripts/real-clip/run.mjs https://global.novelpia.com/viewer/833813 --outline`. The tool has never run on a Mac: expect to fix it.
-   On 2026-12-23 auto mode refused Claude's first command there (a folder listing); the user was asked for a go-ahead. Never load
-   Novelpia from the container instead. Only what the page shows: never its tickets, API or `signed_key` (R-5).
-2. **G-4**: what fails becomes a made-up page in `clip-check.ts`, failing first; then the fix, for the pattern and not the site.
-3. **G-2**: clips that check themselves (not started).
+The user's goal (2026-12-23): clipping that works on reader sites in general; "more tests and more building is required". Read
+`docs/clipping/p-clip4.md`. **Novelpia passed** its first real run (`viewer/833813`, 10 of 10 chapters); no locked episode was met.
+1. **G-2**: clips that check themselves (not started).
+2. **G-3**: more sites. Asked for links (a free chapter with 10 free ones after it); G-A1 wants five sites. For each, on the Mac in `~/ficshelf`:
+   `node scripts/real-clip/run.mjs <link> --outline` in the background (about 9 minutes), then read its output. Ask before running it.
+   Run WebNovel again with it too (`turnsPage` is new since). Never from the container. Only what the page shows (R-5).
+3. **G-4**: what fails becomes a made-up page in `clip-check.ts`, failing first; then the fix, for the pattern and not the site.
 - `turnsPage` (a reader's Next label left out of the text) is new and only tested on made-up pages.
 - Rule from this session: a site report is closed by running the app on that site. Two fixes made on guessed pages were wrong.
 

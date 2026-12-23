@@ -23,5 +23,7 @@ console.log(verdict(r, flags.includes('--show')));
 const events = json('events.json') as Record<string, unknown>[];
 console.log('Controls: ' + JSON.stringify({ ...events.find((e) => e.what === 'controls'), at: undefined, what: undefined }));
 if (!r.ok) for (const e of events) if (e.what !== 'controls') console.log(`  ${new Date(Number(e.at)).toISOString().slice(11, 19)} ${JSON.stringify({ ...e, at: undefined })}`);
-if (flags.includes('--outline') && pages.length) console.log(outline(pages[0]));
+// The fullest look: the first one is often taken before the chapter has loaded.
+const chars = (p: PageText) => p.blocks.reduce((n, b) => n + b[1].length, 0);
+if (flags.includes('--outline') && pages.length) console.log(outline(pages.reduce((a, b) => (chars(b) > chars(a) ? b : a))));
 process.exitCode = r.ok && result.state === 'done' ? 0 : 1;

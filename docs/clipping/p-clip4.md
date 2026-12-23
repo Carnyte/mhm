@@ -6,7 +6,7 @@
 ```yaml
 id: P-CLIP4
 title: Clipping that works on reader sites in general, proven on the real sites
-status: in progress (G-1's tool built 2026-12-23, not yet run on a Mac)
+status: in progress (G-1 done; Novelpia passed its first real run 2026-12-23)
 order: first
 depends_on: [P-CLIP3 (done)]
 approved_by_user:
@@ -27,26 +27,26 @@ chapter once, under its own name and number, without the boxes around it; or Fic
 | Site | What is known |
 |---|---|
 | m.webnovel.com | **Clipped for real**: 10 chapters in a row and 19 more, compared with the site's own text (`README.md`, end). No locked chapter seen |
-| Novelpia | **Never clipped for real by us**: only its page structure was studied (`docs/novelpia.md`) |
+| global.novelpia.com | **Clipped for real**: episodes 1 to 10 of one story, not logged in, each compared with the page (G-5 below). No locked or login-only episode met |
 | Any other site | Made-up pages only (`scripts/clip-check.ts`, 76 checks) |
 
 "Supported" means the first row: run by the app on the site itself and compared. Made-up pages keep it working; they don't prove it.
 
 ## Work
-- [ ] G-1 The real test as a tool: a script that takes chapter links, runs the real app in a simulator of its own on the user's
+- [x] G-1 The real test as a tool: a script that takes chapter links, runs the real app in a simulator of its own on the user's
       Mac, clips 10 chapters at reading pace and compares each with the page: missing, repeated, misnamed, misnumbered, added.
       Fresh, continued later, and Clip & next by hand. Ends by deleting its copy, its simulator and all story text. (How it was done by hand: `README.md`, end.)
       The comparison can't lean on one site's markup (WebNovel's `content-<id>` boxes): it needs the page's visible text per chapter.
-      **Built 2026-12-23, not run on the Mac yet** (so not ticked): `node scripts/real-clip/run.mjs <link>` there; see "The real test" below.
+      Built and run on the Mac 2026-12-23 (`4711650`), all but Clip & next tapped by hand: `node scripts/real-clip/run.mjs <link>` there; "The real test" below.
 - [ ] G-2 The app checks its own clips: a skipped number, two chapters of one name, one far shorter than the others, text that
       opens or ends like the one before. It says so on the story and in the run; "What Clip sees" reports it without story text.
-- [ ] G-3 Real runs, Novelpia first, then the sites the user names (one or two links each, free chapters).
+- [ ] G-3 Real runs, Novelpia first (done 2026-12-23), then the sites the user names (one or two links each, free chapters).
 - [ ] G-4 Fix the pattern, not the site: each failure becomes a made-up page with the real structure in `clip-check.ts`, failing first
       (R-7). A rule for one site's name only as a last resort, written down with why.
 - [ ] G-5 A list in this file of sites tried for real, with date, build and result; what fails is listed too.
 
 ## The real test (`scripts/real-clip/`)
-On the Mac, in `~/ficshelf`: `node scripts/real-clip/run.mjs https://…` (about 5 minutes of clipping a site after the build). Options: top of the file.
+On the Mac, in `~/ficshelf`: `node scripts/real-clip/run.mjs https://…` (2026-12-23: 5 minutes to build, 3 to clip 10 chapters). Options: top of the file.
 - `run.mjs`: copies the app to `~/ficshelf-cliptest`, applies `patch.json`, builds for the simulator, clips, prints the verdict, deletes the
   copy, its simulator and all story text (also after Ctrl+C or a failure; `--keep` doesn't).
 - `app/`: the copy's extra parts. 4 chapters as "Clip a whole story", 4 continued later, 2 in the visible browser ("Clip the next chapters").
@@ -57,6 +57,12 @@ On the Mac, in `~/ficshelf`: `node scripts/real-clip/run.mjs https://…` (about
 - To check it without a Mac: copy the repo's files, `node scripts/real-clip/run.mjs --patch <copy>`, then tsc and `expo export` there.
 - First find, before any real run: on readers built like WebNovel's the first chapter ended with the button's label ("NEXT CHAPTER"). The app now
   leaves a reader's own Next / Previous links out (`turnsPage` in `src/import/clip.ts`); the 62 checks before had missed it.
+
+## Sites tried for real (G-5)
+| Date | Site | Build | Result |
+|---|---|---|---|
+| 2026-12-23 | m.webnovel.com | `548850f` | By hand: 10 in a row and 19 more, `README.md` end. Not run again with the tool since `turnsPage` |
+| 2026-12-23 | global.novelpia.com/viewer/833813 | `4711650` | **OK**: 10 of 10 (4 fresh, 4 continued, 2 in the visible browser), nothing missing, repeated, added or misnamed. Next is a "Next Chapter" button; text in `div.viewer-contents`; titles as the site has them ("Ch.2 : #2 …"). The first look came before the text had loaded; the run waited for it |
 
 ## Page patterns
 Seen on a real site: Next puts the chapter below · title and address follow the scroll · headings without numbers · "Story Chapter N - Name"
@@ -75,4 +81,4 @@ Some sites' terms don't allow copying: the user's call.
 
 ## Open
 Links from the user: one free chapter per site, with 10 free ones after it. Novelpia (2026-12-23): `https://global.novelpia.com/viewer/833813` (episode 1).
-Not run yet: it goes through the app on the Mac, never a browser in the container (`p-clip2.md` OQ-AC-6).
+Run 2026-12-23. Runs go through the app on the Mac, never a browser in the container (`p-clip2.md` OQ-AC-6).

@@ -45,9 +45,9 @@ follow-up (page turns, imported books' own chapter headings).
 ## Phases
 
 ### P-CLIP4: a global clipping tool (phase 1, now)
-The user's goal (2026-12-23): clipping that works on WebNovel-like and other reader sites in general, not one site at a time. One
-site is proven so far (WebNovel). To build: a repeatable real test in the simulator, clips that check themselves, real runs
-from Novelpia on, and general fixes from what fails. Spec: `docs/clipping/p-clip4.md`.
+The user's goal (2026-12-23): clipping that works on WebNovel-like and other reader sites in general, not one site at a time.
+WebNovel and Novelpia are proven so far, by a real test that can be repeated. To build: clips that check themselves, real runs
+on more sites, and general fixes from what fails. Spec: `docs/clipping/p-clip4.md`.
 
 ### P-UI1: Kindle-style look (done; device check pending)
 Kindle-like look from the approved preview (`design/kindle-preview/index.html`), built UI-1..UI-10
