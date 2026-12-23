@@ -2,7 +2,7 @@
 // page as you scroll): only what's new is taken, whoever scrolled; text that merely comes up again in the
 // new chapter stays; a page with nothing new says so. All text is made up.
 
-import { parseClip } from '../src/import/clip';
+import { parseClip, sameClipStory, splitTitle } from '../src/import/clip';
 import type { SavedChapter, SavedLookup } from '../src/import/savedText';
 
 const WORDS = 'amber basin cedar delta ember fjord grove harbor inlet jetty kiln lagoon meadow narrow orchard pebble quarry ridge summit timber'.split(' ');
@@ -106,5 +106,47 @@ describe('several chapters on one page', () => {
     const list = `<ul>${[1, 2, 3].map((n) => `<li><div>Chapter ${n}: Name${n}</div></li>`).join('')}</ul>`;
     const b = await parseClip(page(`${list}${chapter(1)}<a><div>Chapter 2: Name2</div></a><div class="comments">${paras(9).join('')}</div>`), URL1);
     expect(b.chapters).toHaveLength(1);
+  });
+});
+
+describe('headings without a number (m.webnovel.com, 2026-12-23)', () => {
+  const NAMES = ['', 'Rain', 'Fog', 'Hail', 'Sun'];
+  const box = (n: number, under = '') => `<div class="chap"><div class="t"><h1 class="title">${NAMES[n]}</h1></div><div id="content-${n}">${paras(n).join('')}</div>${under}</div>`;
+  const boxes = '<div class="wrapper"><a><span>354</span><span>Comments</span></a></div><div class="author"><p>Download the app for greater interaction!</p></div>';
+  const title = (n: number) => `Paper Lanterns Chapter ${n} - ${NAMES[n]} - Reads`;
+  const url = (n: number) => `https://reads.example.com/n/7/${n}`;
+  const got = (b: { title: string; chapters: { title: string; html: string }[] }) => [b.title, ...b.chapters.map((c) => [c.title, marks(c.html)])];
+
+  it('splits "Story Chapter 3 - Name" though nothing is between the story and the chapter', async () => {
+    const b = await parseClip(page(box(1), title(1)), url(1), { title: title(1) });
+    expect(got(b)).toEqual(['Paper Lanterns', ['Chapter 1 - Rain', all(1)]]);
+    expect(splitTitle('Shadow Lamp Chapter 12')).toEqual({ story: 'Shadow Lamp', chapter: 'Chapter 12' });
+    expect(splitTitle('The Last Chapter')).toEqual({ story: 'The Last Chapter' });
+    expect(splitTitle('A Chapter 2 of my life')).toEqual({ story: 'A Chapter 2 of my life' });
+    // A story clipped before under the whole title is still the same story.
+    expect(sameClipStory('Paper Lanterns Chapter 1 - Rain', 'Paper Lanterns')).toBe(true);
+  });
+
+  it('a chapter put under the last one gets its own name and number, whichever of the two the title names', async () => {
+    const one = { title: 'Chapter 1 - Rain', html: paras(1).join(''), url: url(1) };
+    for (const shown of [1, 2]) {
+      const b = await parseClip(page(box(1, boxes) + box(2), title(shown)), url(shown), { title: title(shown), saved: saved(one) });
+      expect(b.chapters.map((c) => [c.title.replace(/ - |: /, ' '), marks(c.html)])).toEqual([['Chapter 2 Fog', all(2)]]);
+      expect([b.title, b.continues, b.warnings]).toEqual(['Paper Lanterns', undefined, []]);
+      expect(b.chapters[0].html).not.toMatch(/354|Download/);
+    }
+  });
+
+  it('several at once are told apart and numbered from the one the title names', async () => {
+    const b = await parseClip(page(box(2, boxes) + box(3, boxes) + box(4), title(3)), url(3), { title: title(3) });
+    expect(b.chapters.map((c) => [c.title, marks(c.html)])).toEqual([['Chapter 2: Fog', all(2)], ['Chapter 3: Hail', all(3)], ['Chapter 4: Sun', all(4)]]);
+  });
+
+  it('text a page added opens at its heading; a heading alone starts no chapter while title and address stand still', async () => {
+    const part = { story: 'Paper Lanterns', pageTitle: title(1), url: url(1) };
+    const on = await parseClip(page(boxes + box(2), title(2)), url(2), { title: title(2), part });
+    expect(got(on)).toEqual(['Paper Lanterns', ['Chapter 2 - Fog', all(2)]]);
+    const still = await parseClip(page(`<div><h3>You may also like</h3>${paras(8).join('')}</div>`, title(1)), url(1), { title: title(1), part });
+    expect(still.continues).toBe(true);
   });
 });

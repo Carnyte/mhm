@@ -229,6 +229,8 @@ export class AutoClip {
   private pieces = 0;
   /** Next puts the following chapter on this page: it stays the way on (scrolling to the end would be a detour). */
   private nextAdds = false;
+  /** The run goes on from a page it hasn't read: what's on it now is noted before Next, to tell what Next adds. */
+  private unread = false;
   /** Captures in a row that held nothing but saved chapters. */
   private repeats = 0;
 
@@ -403,6 +405,7 @@ export class AutoClip {
     // Opened on the story's last clipped page ("Clip the next chapters" from the story's menu): go on from it.
     if (story && cleanClipUrl(st.url) === story.lastUrl) {
       this.prevUrl = story.lastUrl;
+      this.unread = true;
       this.step = 'press';
     } else this.step = 'capture';
   }
@@ -664,6 +667,11 @@ export class AutoClip {
     if (this.scrolls && page.readOn) {
       if ((await this.readOn()) !== false) return;
       this.running_('loading');
+    }
+    if (this.unread) {
+      this.unread = false;
+      await page.readOn?.(true).catch(() => {});
+      await this.checkpoint();
     }
     let probe: PageProbe;
     try {

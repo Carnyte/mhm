@@ -195,6 +195,17 @@ export function nextScript(nonce: string, action: NextAction): string {
     return out;
   }
   var SHADOWS = shadowRoots();
+  // How much text there is in every place with a chapter's worth of it: a chapter put under a longer one shows here.
+  function allText() {
+    var ps = document.getElementsByTagName('p'), parents = [], sums = [], n = 0;
+    for (var i = 0; i < ps.length; i++) {
+      var k = parents.lastIndexOf(ps[i].parentElement);
+      if (k < 0) k = parents.push(ps[i].parentElement) - 1;
+      sums[k] = (sums[k] || 0) + (ps[i].textContent || '').length;
+    }
+    for (var j = 0; j < sums.length; j++) if (sums[j] > 400) n += sums[j];
+    return n;
+  }
   function fingerprint() {
     var el = mainText();
     var t = el ? squash(el.innerText || el.textContent) : '';
@@ -202,7 +213,7 @@ export function nextScript(nonce: string, action: NextAction): string {
     var s = t.slice(0, 5000);
     var h = 2166136261;
     for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
-    return h.toString(16) + ':' + t.length;
+    return h.toString(16) + ':' + t.length + ':' + allText();
   }
   function botCheck() {
     var title = squash(document.title);
