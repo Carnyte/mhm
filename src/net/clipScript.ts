@@ -25,7 +25,7 @@ export const MAX_CLIP_CHARS = 10_000_000;
 
 /** What the capture posts: the page, or why it couldn't send it. */
 export type ClipMessage =
-  | { type: typeof CLIP_MESSAGE; nonce: string; url: string; title: string; lang: string; html: string; capped?: boolean; dropped?: number }
+  | { type: typeof CLIP_MESSAGE; nonce: string; url: string; title: string; lang: string; html: string; capped?: boolean; dropped?: number; blank?: number }
   | { type: typeof CLIP_MESSAGE; nonce: string; error: 'too-large' | 'failed' };
 
 export interface ClipTiming {
@@ -35,6 +35,8 @@ export interface ClipTiming {
   maxWaitMs?: number;
   /** Elements checked for hiddenness before giving up on marking (very long pages). */
   maxElements?: number;
+  /** Longest scroll through a page whose paragraphs are only filled in once they're nearly on screen (ms). */
+  maxFillMs?: number;
   /** Only text that wasn't on the page at an earlier capture (readers that add chapters as you scroll). */
   fresh?: boolean;
 }
@@ -48,6 +50,7 @@ export function clipScript(nonce: string, maxChars: number = MAX_CLIP_CHARS, tim
     quietMs: timing.quietMs ?? 700,
     maxWaitMs: timing.maxWaitMs ?? 4000,
     maxElements: timing.maxElements ?? 50_000,
+    maxFillMs: timing.maxFillMs ?? 5000,
     fresh: !!timing.fresh,
     key: SEEN_KEY,
   };
@@ -263,6 +266,47 @@ export function clipScript(nonce: string, maxChars: number = MAX_CLIP_CHARS, tim
     }
     return { html: '<!DOCTYPE html>' + root.outerHTML, capped: capped, dropped: drop.length, extras: extras.length };
   }
+  // Paragraphs the page has room for but no text in yet (put in once they're nearly on screen): three or more side by
+  // side, as tall as a line. A &nbsp; is a gap the writer made.
+  function blanks() {
+    var ps = document.body ? document.body.querySelectorAll('p,div') : [];
+    var parents = [], lists = [], out = [];
+    for (var i = 0; i < ps.length; i++) {
+      var e = ps[i];
+      if (e.childElementCount || /[^ \\t\\r\\n]/.test(e.textContent) || e.shadowRoot) continue;
+      if (e.closest('header,nav,footer,aside,[role=navigation],[class*=comment],[id*=comment]')) continue;
+      var k = parents.lastIndexOf(e.parentNode);
+      if (k < 0) { k = parents.push(e.parentNode) - 1; lists.push([]); }
+      lists[k].push(e);
+    }
+    for (i = 0; i < lists.length; i++) {
+      if (lists[i].length < 3 || lists[i].length < parents[i].childElementCount * 0.1) continue;
+      for (var j = 0; j < lists[i].length; j++) if (lists[i][j].getBoundingClientRect().height >= 12) out.push(lists[i][j]);
+    }
+    return out.length < 3 ? [] : out;
+  }
+  var blank = 0;
+  // Goes down to them one after the other, as a reader would, then back to where the page was.
+  function fill(next) {
+    var list = blanks();
+    if (!list.length) return next();
+    var x = window.pageXOffset, y = window.pageYOffset, end = Date.now() + C.maxFillMs, filled = 0, still = 0, at = 0, since = 0;
+    function empty(e) { return e.isConnected && !/[^ \\t\\r\\n]/.test(e.textContent) && !e.childElementCount; }
+    (function step() {
+      while (at < list.length && !empty(list[at])) { at++; filled++; since = 0; }
+      // Nothing ever comes: they're gaps, not text.
+      if (at < list.length && Date.now() < end && !(still >= 3 && !filled)) {
+        if (!since) {
+          since = Date.now();
+          try { list[at].scrollIntoView({ block: 'center', behavior: 'instant' }); } catch (e) { list[at].scrollIntoView(); }
+        } else if (Date.now() - since > 600) { at++; still++; since = 0; }
+        return setTimeout(step, 60);
+      }
+      if (filled) for (var i = 0; i < list.length; i++) if (empty(list[i])) blank++;
+      window.scrollTo({ left: x, top: y, behavior: 'instant' });
+      next();
+    })();
+  }
   function send() {
     try {
       var page = copyPage();
@@ -273,6 +317,7 @@ export function clipScript(nonce: string, maxChars: number = MAX_CLIP_CHARS, tim
       var m = { url: location.href, title: document.title || '', lang: document.documentElement.lang || '', html: page.html };
       if (page.capped) m.capped = true;
       // How many hidden elements were left out ("What Clip sees").
+      if (blank) m.blank = blank;
       if (page.dropped) m.dropped = page.dropped;
       post(m);
     } catch (e) {
@@ -289,7 +334,7 @@ export function clipScript(nonce: string, maxChars: number = MAX_CLIP_CHARS, tim
       clearTimeout(quiet);
       clearTimeout(cap);
       if (observer) observer.disconnect();
-      send();
+      try { fill(send); } catch (e) { send(); }
     };
     var cap = setTimeout(finish, C.maxWaitMs);
     var settle = function () {

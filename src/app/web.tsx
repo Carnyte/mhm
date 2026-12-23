@@ -53,8 +53,8 @@ import { clipSettings } from '../state/settings';
 import { useTheme } from '../theme';
 import { errorMessage, pluralize } from '../utils/format';
 
-/** How long the page has to answer a tap on Clip (the script itself waits up to 4 s). */
-export const CLIP_TIMEOUT_MS = 10_000;
+/** How long the page has to answer a tap on Clip (the script itself waits up to 4 s, and 5 more on pages that fill in as you scroll). */
+export const CLIP_TIMEOUT_MS = 15_000;
 
 export { CLIP_NOTICE } from '../components/clipNotice';
 
@@ -308,14 +308,23 @@ export default function WebScreen() {
           toast(stillShows(already.chapters[already.chapters.length - 1]));
           return;
         }
-        const story = next ? defaultClipTarget(got.url, clipFor) : undefined;
+        // The next page of the chapter saved last: its text belongs there, there's nothing to choose.
+        const on = got.book.nextPage && !already?.all ? defaultClipTarget(got.url, clipFor) : undefined;
+        if (on) {
+          await extendClip(on.key, got.book, got.url);
+          const [warning] = got.book.warnings;
+          toast(`Added this page to “${on.chapterTitles?.[on.chapters - 1] ?? `Chapter ${on.chapters}`}”${warning ? `. ${warning}` : ''}`, warning ? 'info' : 'success');
+          setClipFor(on.key);
+          andNext = next && !warning;
+        }
+        const story = next && !on ? defaultClipTarget(got.url, clipFor) : undefined;
         if (story && clipSettings().quick && !got.book.continues && !clipOddity(got.book, got.url, story)) {
           const first = await appendClip(story.key, got.book, got.url);
           const left = alreadySaved(got.book);
           toast(`Added chapter ${first}${left ? `, without ${left}: the story has it already` : ''}`, 'success');
           setClipFor(story.key);
           andNext = true;
-        } else setResult({ ...got, mode: next ? 'next' : 'clip' });
+        } else if (!on) setResult({ ...got, mode: next ? 'next' : 'clip' });
       } catch (e) {
         toast(errorMessage(e), 'error');
       } finally {

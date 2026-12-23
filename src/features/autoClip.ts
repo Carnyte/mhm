@@ -17,6 +17,7 @@
 // chapter (a new address, or new text on readers that swap it in place) → capture …
 
 import { clipChapterNumber, clipStoryTitle, cleanClipUrl, sameClipStory, type ClipPart } from '../import/clip';
+import { pageNumber } from '../import/chapterPages';
 import type { SavedLookup } from '../import/savedText';
 import type { ImportedBook } from '../import/types';
 import { hostOf } from '../net/httpCore';
@@ -42,6 +43,7 @@ export const MESSAGES = {
   notLoaded: 'The next chapter didn’t load.',
   different: 'This looks like a different story.',
   gap: 'The page went on with a later chapter, so one may be missing. Scroll back to the chapter after the last one saved, or tap Continue to clip this one.',
+  blank: 'Part of this page hasn’t loaded. Scroll through the chapter until its text is there, then tap Continue.',
   first: 'Check the first chapter, then save it to start the story.',
   stopped: 'Stopped.',
 };
@@ -57,6 +59,8 @@ export interface PageProbe {
   bot?: string;
   botWidget?: boolean;
   pressed?: boolean;
+  /** The best Next leads to this chapter's next page: the chapter isn't over. */
+  page?: boolean;
 }
 
 /** A capture made into a book (parseClip), with the page's address. */
@@ -109,8 +113,8 @@ export interface AutoClipDeps {
   findClipped(url: string): { title: string; chapter: number } | undefined;
   /** Adds the chapters to the story; the first new chapter's number. */
   append(key: StoryKey, book: ImportedBook, url: string): Promise<number>;
-  /** Adds text to the end of the story's last chapter (a chapter that loads in pieces). */
-  extend?(key: StoryKey, book: ImportedBook): Promise<void>;
+  /** Adds text to the end of the story's last chapter (one that loads in pieces, or its next page, at `url`). */
+  extend?(key: StoryKey, book: ImportedBook, url?: string): Promise<void>;
   /** Background runs: saves the first page as a new story (no preview to show); its key. */
   create?(book: ImportedBook, url: string): Promise<StoryKey>;
   now(): number;
@@ -171,7 +175,7 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 class Stop extends Error {}
 
 type Step = 'start' | 'capture' | 'press';
-type Rule = 'locked' | 'duplicate' | 'different' | 'bot' | 'gap';
+type Rule = 'blank' | 'locked' | 'duplicate' | 'different' | 'bot' | 'gap';
 
 /** Pieces one chapter may load in before it's taken for something else (an endless feed). */
 const MAX_PIECES = 60;
@@ -231,6 +235,8 @@ export class AutoClip {
   private nextAdds = false;
   /** The run goes on from a page it hasn't read: what's on it now is noted before Next, to tell what Next adds. */
   private unread = false;
+  /** The page read last has the chapter's next page after it: a run at its number goes on to the chapter's end. */
+  private morePages = false;
   /** Captures in a row that held nothing but saved chapters. */
   private repeats = 0;
 
@@ -317,7 +323,7 @@ export class AutoClip {
     this.recordSaved(saved.book, saved.url, saved.first, saved.added);
     this.review = undefined;
     this.paused = null;
-    if (this.progress.saved >= this.progress.count) {
+    if (this.progress.saved >= this.progress.count && !this.morePages) {
       this.finish(summary(this.progress));
       this.poke();
       return;
@@ -415,6 +421,11 @@ export class AutoClip {
     p.saved += added;
     p.first ??= first;
     p.last = first + added - 1;
+    this.saved(book, url);
+  }
+
+  /** What's on this page is in the story now. */
+  private saved(book: ImportedBook, url: string) {
     this.prevUrl = cleanClipUrl(url);
     this.prevPrint = textPrint(book);
     this.prevNumber = clipChapterNumber(book.chapters[book.chapters.length - 1]?.title) ?? this.prevNumber;
@@ -482,7 +493,10 @@ export class AutoClip {
     const { added } = this;
     if (probe.lock.length && this.waived.get('locked') !== url) return this.block(MESSAGES.locked, { rule: 'locked', url });
 
-    if (book.already?.all && (added || url === this.prevUrl || !this.deps.findClipped(url))) return this.nothingNew(url);
+    // Saving it would lose what isn't there yet, and nobody would know.
+    if (book.blank && this.waived.get('blank') !== url) return this.block(MESSAGES.blank, { rule: 'blank', url });
+    this.morePages = !!probe.page;
+    if (book.already?.all && (added || url === this.prevUrl || !this.deps.findClipped(url))) return this.nothingNew(url, probe.fp);
     // The page still shows chapters saved before: what's left is what it added.
     const more = !!added || !!book.already;
     if (more && !book.already?.all && !(await this.addedStep(book, url, added?.same ?? true))) return;
@@ -496,6 +510,24 @@ export class AutoClip {
       }
       return this.block(MESSAGES.notLoaded);
     }
+
+    // The chapter goes on on this page: its text joins what's saved of it.
+    if (book.nextPage && this.progress.key && this.deps.extend && this.pieces < MAX_PIECES) {
+      this.running_('saving');
+      try {
+        await this.deps.extend(this.progress.key, book, got.url);
+      } catch (e) {
+        return this.failed(e);
+      }
+      const { pieces } = this;
+      this.errors = 0;
+      this.saved(book, url);
+      this.pieces = pieces + 1;
+      if (this.stopped) throw new Stop();
+      return this.goOn();
+    }
+    // The number asked for is saved, and what looked like more pages of its chapter is the next chapter.
+    if (this.progress.saved >= this.progress.count) return this.finish(summary(this.progress));
 
     // A page clipped before (readers that keep one address for every chapter are told apart by text above).
     if (url !== this.prevUrl && (!book.already || book.already.all) && this.waived.get('duplicate') !== url) {
@@ -525,10 +557,7 @@ export class AutoClip {
         this.emit({ ...this.progress, state: 'finished', message: summary(this.progress) });
         throw new Stop();
       }
-      if (this.progress.saved >= this.progress.count) return this.finish(summary(this.progress));
-      this.step = 'press';
-      this.dwell = 0;
-      return;
+      return this.goOn();
     }
     if (!this.progress.key) return this.block(MESSAGES.first, { review: got });
     if (book.chapters.length > 1 && !this.opts.background && !more) {
@@ -550,13 +579,28 @@ export class AutoClip {
       this.emit({ ...this.progress, state: 'finished', message: summary(this.progress) });
       throw new Stop();
     }
-    if (this.progress.saved >= this.progress.count) return this.finish(summary(this.progress));
+    return this.goOn();
+  }
+
+  /** After a save: the next page, unless the run has its number of whole chapters. */
+  private goOn() {
+    if (this.progress.saved >= this.progress.count && !this.morePages) return this.finish(summary(this.progress));
     this.step = 'press';
     this.dwell = 0;
   }
 
   /** Everything on the page is in the story already: the next chapter isn't there yet. */
-  private async nothingNew(url: string) {
+  private async nothingNew(url: string, fp: string) {
+    // The page did turn, to a further page of the last chapter that's saved already: on to the one after it.
+    const last = this.before && fp !== this.before.fp && this.progress.key ? await this.deps.saved?.(this.progress.key)(0) : undefined;
+    if (last?.url && pageNumber(url, last.url) != null && url !== cleanClipUrl(this.before!.url) && ++this.pieces <= MAX_PIECES) {
+      this.before = undefined;
+      this.added = undefined;
+      this.prevUrl = url;
+      this.step = 'press';
+      this.dwell = 0;
+      return;
+    }
     if (this.before && this.deps.now() < this.deadline) {
       await this.wait(1500);
       return;

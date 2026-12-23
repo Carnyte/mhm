@@ -605,6 +605,20 @@ describe('pages that still show saved chapters', () => {
     expect(s.saved.map((x) => x.title)).toEqual(['Chapter 1']);
   });
 
+  it('waits rather than save a page with paragraphs still empty, and takes it as it is after Continue', async () => {
+    const s = site(pages(1, () => ({ last: true })), { background: true });
+    const capture = s.deps.page.capture;
+    s.deps.page.capture = async () => {
+      const got = await capture();
+      return { ...got, book: { ...got.book, blank: 3 } };
+    };
+    void s.run.start();
+    expect(await settle(s.run)).toMatchObject({ state: 'paused', message: MESSAGES.blank });
+    expect(s.saved).toHaveLength(0);
+    s.run.resume();
+    expect(await settle(s.run)).toMatchObject({ state: 'finished', saved: 1 });
+  });
+
   it('a site that keeps drawing the same text anew doesn’t keep the run going for ever', async () => {
     const s = site(pages(1, () => ({ last: true })));
     const capture = s.deps.page.capture;

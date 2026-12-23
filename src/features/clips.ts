@@ -56,6 +56,8 @@ export function findClippedPage(url: string): { story: ClippedStory; chapter: nu
   for (const story of clippedStories()) {
     const i = story.local.clip.urls.indexOf(clean);
     if (i >= 0) return { story, chapter: i + 1 };
+    // A further page of the last chapter.
+    if (story.local.clip.lastUrl === clean) return { story, chapter: story.chapters };
   }
   return undefined;
 }
@@ -153,8 +155,8 @@ export async function appendClip(key: StoryKey, book: ImportedBook, pageUrl: str
   return n + 1;
 }
 
-/** Adds text to the end of a clipped story's last chapter (a reader that loads a chapter in pieces). */
-export async function extendClip(key: StoryKey, book: ImportedBook): Promise<void> {
+/** Adds text to the end of a clipped story's last chapter (a reader that loads a chapter in pieces, or its next page: `pageUrl`, where clipping then goes on). */
+export async function extendClip(key: StoryKey, book: ImportedBook, pageUrl?: string): Promise<void> {
   const story = clippedOrThrow(key);
   if (writing.has(key)) throw new Error('This story is being saved already. Try again in a moment.');
   const n = story.chapters;
@@ -167,7 +169,12 @@ export async function extendClip(key: StoryKey, book: ImportedBook): Promise<voi
   } finally {
     writing.delete(key);
   }
-  patchStory(key, (s) => ({ words: (s.words ?? 0) + book.words, updated: Math.floor(Date.now() / 1000), local: { ...s.local!, size: s.local!.size + strToU8(more).length } }));
+  const url = cleanClipUrl(pageUrl ?? '');
+  patchStory(key, (s) => {
+    const local = s.local!;
+    const clip = url.startsWith('https://') ? { ...local.clip!, lastUrl: url } : local.clip;
+    return { words: (s.words ?? 0) + book.words, updated: Math.floor(Date.now() / 1000), local: { ...local, clip, size: local.size + strToU8(more).length } };
+  });
   invalidate(`story:${key}`);
 }
 

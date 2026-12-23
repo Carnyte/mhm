@@ -58,7 +58,7 @@ export interface ClipHostApi {
 export interface ClipJobDeps {
   append(key: StoryKey, book: ImportedBook, url: string): Promise<number>;
   /** Adds text to the story's last chapter (one that loads in pieces). */
-  extend?(key: StoryKey, book: ImportedBook): Promise<void>;
+  extend?(key: StoryKey, book: ImportedBook, url?: string): Promise<void>;
   create(book: ImportedBook, url: string): Promise<StoryKey>;
   /** The story's saved chapters, last first. */
   saved?(key: StoryKey): SavedLookup;

@@ -180,6 +180,25 @@ describe('Clip in the browser', () => {
     expect(toast).toHaveBeenCalledWith('Added as chapter 2 of “Glass Orchard”', 'success');
   });
 
+  it('adds a chapter’s next page to the chapter, and goes on from there', async () => {
+    const first = 'https://reader.example.com/novel/7/chapter/1';
+    const key = await commitClip(
+      { kind: 'html', generator: 'clip', title: 'Glass Orchard', authors: [], words: 3, chapters: [{ title: 'Chapter 1', html: '<p>one two three</p>', words: 3 }], images: [], warnings: [] },
+      { url: first },
+    );
+    updateSource('local', { clipNoticeSeen: true });
+    await render({ url: `${first}?page=2`, clipFor: key });
+    await press('Clip & next');
+    await post({ type: CLIP_MESSAGE, nonce: nonceOf(mockWeb.injected[0]), url: `${first}?page=2`, title: 'Glass Orchard - Chapter 1', html: HTML }, `${first}?page=2`);
+    await settle();
+    expect(toast).toHaveBeenCalledWith('Added this page to “Chapter 1”', 'success');
+    const s = libraryStore.get().stories[key];
+    expect(s).toMatchObject({ chapters: 1, chapterTitles: ['Chapter 1'], local: { clip: { urls: [first], lastUrl: `${first}?page=2` } } });
+    expect(chapterRows.get(`${key}#1`)?.html).toMatch(/one two three[\s\S]*lorem ipsum/);
+    // Then the site's Next.
+    expect(mockWeb.injected[1]).toContain('"action":"press"');
+  });
+
   it('says when the page doesn’t answer, or can’t be read', async () => {
     updateSource('local', { clipNoticeSeen: true });
     await render({ url: PAGE_URL });

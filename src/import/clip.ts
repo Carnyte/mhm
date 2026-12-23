@@ -16,6 +16,7 @@ import { hostOf } from '../net/httpCore';
 import { NEXT_WORDS } from '../net/nextScript';
 import { countWords } from '../utils/format';
 import { aboutWords, finishBook, ImageTable, LEFT_OUT_MIN, Stepper } from './build';
+import { goesOnWith, withoutPageCount } from './chapterPages';
 import { blockText, isChapterHeading, parseMarkup } from './dom';
 import { parseHtmlPage } from './html';
 import { fromHeading, leaveOutSaved, markChapterHeadings, MIN_STORY_WORDS, numberHeadings, type SavedLookup } from './savedText';
@@ -33,6 +34,8 @@ export interface ClipOptions extends ImportOptions {
   title?: string;
   /** The capture stopped checking for hidden text part-way (a very long page). */
   capped?: boolean;
+  /** Paragraphs the page hadn't filled in even when they were scrolled to. */
+  blank?: number;
   /**
    * Only text added to a page clipped before: the story it belongs to, and the page's title and
    * address then (the title often still names the chapter before).
@@ -228,7 +231,8 @@ export async function parseClip(html: string, pageUrl: string, opts: ClipOptions
   const host = hostOf(pageUrl);
   const images = new ImageTable(() => undefined);
   const shown = (opts.title?.replace(/\s+/g, ' ').trim() || pageTitle(html)) ?? '';
-  const shownParts = splitTitle(stripSiteName(shown, host, metaSiteName(html)));
+  const counted = withoutPageCount(stripSiteName(shown, host, metaSiteName(html)));
+  const shownParts = splitTitle(counted.title);
   html = (await numberHeadings(html, shownParts.chapter, clipChapterNumber, stepper.pause)) ?? html;
   const had = opts.saved ? await leaveOutSaved(html, opts.saved, stepper.pause) : undefined;
   const fresh = had && !had.nothingNew ? had : undefined;
@@ -264,14 +268,17 @@ export async function parseClip(html: string, pageUrl: string, opts: ClipOptions
   // A one-chapter page is titled from the page: its chapter part, else its heading, else the story.
   if (book.chapters.length === 1) {
     const fromPage = heading && heading !== raw && heading !== named.story ? heading : undefined;
-    book.chapters[0] = { ...book.chapters[0], title: chapterNameOf(lead, named.chapter) ?? fromPage ?? (named.story || book.chapters[0].title) };
+    book.chapters[0] = { ...book.chapters[0], title: withoutPageCount(chapterNameOf(lead, named.chapter) ?? fromPage ?? (named.story || book.chapters[0].title)).title };
   }
   book.title = (stale ? part?.story || (shownParts.chapter ? shownParts.story : '') : named.story) || book.title || host;
   if (opts.capped) book.warnings.push('This page is very long, so FicShelf didn’t check all of it for hidden text: some of it may be included.');
+  if (opts.blank) book.warnings.push(`Part of this page hadn’t loaded: ${opts.blank === 1 ? 'a paragraph was' : `${opts.blank} paragraphs were`} still empty. Scroll through the chapter and clip it again.`);
   if (opening && opening.words >= LEFT_OUT_MIN) book.warnings.push(`Left out what stood before the chapter’s heading (${aboutWords(opening.words)}): most likely the boxes under the chapter before.`);
   const rest = fresh && lead ? wordsBefore(lead, fresh.after) : 0;
   if (rest >= MIN_STORY_WORDS) book.warnings.push(`This may open with the rest of “${last!.title}” (${aboutWords(rest)}), which hadn’t all loaded when it was clipped.`);
   const url = cleanClipUrl(pageUrl);
+  const before = opts.saved && !part && book.chapters.length === 1 && url ? await opts.saved(0) : undefined;
+  const nextPage = !!before && goesOnWith({ title: book.chapters[0].title, url, counted: counted.page ?? withoutPageCount(draft.title).page }, before, clipChapterNumber);
   const starts = !part || !!lead || book.chapters.length > 1 || !stale || (!!part.url && url !== part.url);
   return {
     ...book,
@@ -279,6 +286,8 @@ export async function parseClip(html: string, pageUrl: string, opts: ClipOptions
     generator: 'clip',
     images: [],
     ...(starts ? {} : { continues: true }),
+    ...(nextPage ? { nextPage } : {}),
+    ...(opts.blank ? { blank: opts.blank } : {}),
     ...(had ? { already: { chapters: had.chapters.map((c) => c.title), words: had.words, ...(had.nothingNew ? { all: true } : {}) } } : {}),
     ...(url ? { sourceUrl: url } : {}),
   };

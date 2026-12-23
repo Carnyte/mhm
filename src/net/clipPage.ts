@@ -30,6 +30,7 @@ export function toProbe(m: Record<string, unknown>): PageProbe {
     bot: typeof m.bot === 'string' && m.bot ? m.bot : undefined,
     botWidget: m.botWidget === true,
     pressed: m.pressed === true,
+    page: m.page === true,
   };
 }
 
@@ -51,12 +52,15 @@ export function clipPage(ask: Ask): Omit<Required<AutoClipPage>, 'state'> {
     },
     /** The page as shown (or only what's new on it), without the chapters `saved` finds on it, made into a book. The HTML is parsed, never logged or stored. */
     capture: async (part?: CaptureAsk, saved?: SavedLookup): Promise<Captured> => {
-      const m = await ask(CLIP_MESSAGE, (nonce) => clipScript(nonce, undefined, { fresh: !!part }));
+      const read = () => ask(CLIP_MESSAGE, (nonce) => clipScript(nonce, undefined, { fresh: !!part }));
+      let m = await read();
+      // Paragraphs still empty after scrolling to them: once more, the site may be slow.
+      if (Number(m.blank) > 0) m = await read();
       if (typeof m.html !== 'string') throw new Error(captureError(m.error));
       const url = String(m.url);
       if (!/^https:\/\//i.test(url) || isNativeHost(url)) throw new Error('This page can’t be clipped here.');
       const title = typeof m.title === 'string' ? m.title : undefined;
-      const book = await parseClip(m.html, url, { title, capped: m.capped === true, part, saved });
+      const book = await parseClip(m.html, url, { title, capped: m.capped === true, blank: Number(m.blank) || undefined, part, saved });
       return { book, url };
     },
   };

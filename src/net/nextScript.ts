@@ -45,6 +45,8 @@ export interface NextMessage {
   score?: number;
   /** Usable Next candidates (the best one is used). */
   candidates: number;
+  /** The best Next goes to this chapter's next page ("Next page", ?page=2), not to the next chapter. */
+  page?: boolean;
   /** Next controls were there but every one was disabled (the last chapter, usually). */
   disabled?: boolean;
   /** Hash and length of the page's main text: changes when the next chapter is shown. */
@@ -73,6 +75,9 @@ export const NEXT_WORDS = [
   'sonraki', 'sonraki bölüm', 'tiếp', 'chương tiếp', 'selanjutnya', 'berikutnya', 'avanti', 'successivo',
 ];
 
+/** Labels that mean the next page. Beside a "Next chapter" they come first: the chapter isn't over. */
+export const NEXT_PAGE_WORDS = ['next page', '下一页', '下一頁', '다음 페이지', '次のページ', 'page suivante', 'página siguiente', 'siguiente página', 'próxima página', 'nächste seite', 'следующая страница'];
+
 /** Labels that may go on with the chapter's name ("Next chapter: The Fall"). */
 const NEXT_PREFIXES = ['next chapter', 'next episode', 'next part', 'chapitre suivant', 'capítulo siguiente', 'siguiente capítulo', 'nächstes kapitel', '다음화', '下一章', '次の話', 'следующая глава'];
 
@@ -88,7 +93,7 @@ export const NEXT_SCORE_MIN = 30;
 
 /** The JavaScript to inject for one find / press / report. Ends with `true;` as injectJavaScript wants. */
 export function nextScript(nonce: string, action: NextAction): string {
-  const cfg = { type: NEXT_MESSAGE, nonce, action, words: NEXT_WORDS, prefixes: NEXT_PREFIXES, lock: LOCK_PATTERN, strong: LOCKED_TEXT_PATTERN, min: NEXT_SCORE_MIN };
+  const cfg = { type: NEXT_MESSAGE, nonce, action, words: [...NEXT_WORDS, ...NEXT_PAGE_WORDS], pages: NEXT_PAGE_WORDS, prefixes: NEXT_PREFIXES, lock: LOCK_PATTERN, strong: LOCKED_TEXT_PATTERN, min: NEXT_SCORE_MIN };
   return `(function () {
   var C = ${JSON.stringify(cfg)};
   function post(m) {
@@ -154,6 +159,29 @@ export function nextScript(nonce: string, action: NextAction): string {
       if (core.indexOf(p) === 0 && core.length <= p.length + 80 && /^[\\s:：–—-]/.test(core.slice(p.length))) return true;
     }
     return false;
+  }
+  // An address without its page number, and the number.
+  function pageOf(href) {
+    var u, n = 0;
+    try { u = new URL(href, location.href); } catch (e) { return null; }
+    var q = u.search.replace(/^\\?/, '').split('&').filter(function (kv) {
+      var m = /^(?:page|p|pg|paged|page_?no|page_?num)=(\\d{1,3})$/i.exec(kv);
+      if (m) n = Number(m[1]);
+      return !!kv && !m;
+    }).join('&');
+    var path = u.pathname.replace(/\\/page[-\\/]?(\\d{1,3})\\/?$/i, function (all, k) { n = Number(k); return ''; }).replace(/\\/$/, '');
+    return { base: u.host + path + '?' + q, stem: u.host + path.replace(/\\.[a-z]{2,5}$/i, ''), n: n };
+  }
+  // The chapter's own next page: by its label, or by an address that differs only by a page number that is one higher.
+  function turnsPage(el, ls) {
+    var href = el.tagName === 'A' ? el.getAttribute('href') || '' : '';
+    if (/comment|review|repl(?:y|ies)/i.test(href)) return false;
+    for (var i = 0; i < ls.length; i++) if (C.pages.indexOf(trimArrows(ls[i].toLowerCase())) >= 0) return true;
+    if (!href || /^(?:#|javascript:)/i.test(href)) return false;
+    var a = pageOf(location.href), b = pageOf(href);
+    if (!a || !b) return false;
+    if (a.base === b.base) return b.n === (a.n || 1) + 1;
+    return !a.n && b.stem === a.stem + '_2';
   }
   function nextNamed(el) {
     var parts = names(el).split(/\\s+/);
@@ -275,6 +303,7 @@ export function nextScript(nonce: string, action: NextAction): string {
       if (inside(el, COMMENTS)) score -= 60;
       var label = clip(ls[0] || el.getAttribute('rel') || '', 40);
       var c = { el: el, label: label, tag: el.tagName.toLowerCase(), kind: el.tagName === 'A' ? 'link' : 'button', score: score, order: i, y: top(el) };
+      if (score > 0 && turnsPage(el, ls)) c.page = true;
       if (LOCK.test(ls.join(' ')) || LOCK.test(nearby(el))) c.locked = true;
       else if (hidden(el)) c.hidden = true;
       else if (disabled(el)) c.disabled = true;
@@ -294,8 +323,10 @@ export function nextScript(nonce: string, action: NextAction): string {
       else if (!all[i].hidden && !all[i].locked) usable.push(all[i]);
     }
     var best = usable[0];
+    // The rest of this chapter before the next one.
+    for (i = 0; i < usable.length; i++) if (usable[i].page) { best = usable[i]; break; }
     var m = { url: location.href, title: document.title || '', found: !!best, candidates: usable.length, fp: fingerprint(), lock: lockSignals() };
-    if (best) { m.label = best.label; m.kind = best.kind; m.score = best.score; }
+    if (best) { m.label = best.label; m.kind = best.kind; m.score = best.score; if (best.page) m.page = true; }
     else if (off) m.disabled = true;
     var bot = botCheck();
     if (bot) m.bot = bot;

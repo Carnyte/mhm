@@ -28,7 +28,7 @@ chapter once, under its own name and number, without the boxes around it; or Fic
 |---|---|
 | m.webnovel.com | **Clipped for real**: 10 chapters in a row and 19 more, compared with the site's own text (`README.md`, end). No locked chapter seen |
 | global.novelpia.com | **Clipped for real**: episodes 1 to 10 of one story, not logged in, each compared with the page (G-5 below). No locked or login-only episode met |
-| Any other site | Made-up pages only (`scripts/clip-check.ts`, 81 checks) |
+| Any other site | Made-up pages only (`scripts/clip-check.ts`, 88 checks) |
 
 "Supported" means the first row: run by the app on the site itself and compared. Made-up pages keep it working; they don't prove it.
 
@@ -79,8 +79,21 @@ On the Mac, in `~/ficshelf`: `node scripts/real-clip/run.mjs https://…` (2026-
 Seen on a real site: Next puts the chapter below · title and address follow the scroll · headings without numbers · "Story Chapter N - Name"
 titles · counts, adverts and pinned sign-in boxes between chapters.
 On made-up pages only: chapters swapped in place · one page per chapter · chapters added by scrolling · a scroll box of its own ·
-chapters in pieces · web components and frames.
-To look for: one chapter over several pages · a chapter list but no Next · text drawn only when scrolled to · decoy text · locked teasers.
+chapters in pieces · web components and frames · **one chapter over several pages** · **paragraphs filled in only when scrolled to**.
+To look for: a chapter list but no Next · long pages that take text away again once it's off screen · decoy text · locked teasers.
+
+### One chapter over several pages (2026-12-23, made-up pages only)
+Before: with "Next page" beside "Next chapter" the run went to the next chapter and lost the rest without a word; with one Next, every page became a chapter.
+- `src/import/chapterPages.ts`: a page goes on with the chapter saved last when the chapter's number is the same **and** the title ("Page 2 of 3") or the
+  address (`?page=2`, `/page/2`, `_2.html`, `/2`) says so. `?page=2` alone proves nothing: on some sites it is chapter 2. "(2/3)" is the writer's.
+- `nextScript.ts`: "Next page" (or an address one page on) comes before "Next chapter", never in comments; `page: true` tells the runner.
+- `ImportedBook.nextPage` → `extendClip(key, book, url)`: the text joins the chapter, `clip.lastUrl` is the page read last (`urls` keeps the first). A run asked for
+  N chapters goes on to the end of the Nth. In the browser a further page is added without the preview.
+
+### Paragraphs filled in only when scrolled to (2026-12-23, made-up pages only)
+Before: only what was near the top was saved (9 of 30 paragraphs), without a word.
+- `clipScript.ts` `fill()`: three or more empty paragraphs side by side, a line high: goes down to them one by one (at most 5 s), then back. Ones that never
+  fill are gaps. Still empty after a second try: the clip has a warning, and a run waits for the user (`MESSAGES.blank`).
 
 ## Limits (said to the user)
 Text drawn as pictures or canvas, sites that refuse the app, frames from other sites. Locks, logins and human checks stop and wait.

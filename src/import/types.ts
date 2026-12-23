@@ -66,6 +66,10 @@ export interface ImportedBook {
   identifiers?: string[];
   /** A clip of text a page added: it goes on with the chapter before rather than starting one. */
   continues?: boolean;
+  /** A clip whose page had paragraphs still empty after scrolling to them: how many. */
+  blank?: number;
+  /** A clip of the next page of the chapter saved last (one chapter over several pages): added to it. */
+  nextPage?: boolean;
   /**
    * A clip of a page that still shows chapters its story has: their titles and about how many words were
    * left out of the book. `all`: nothing else is on the page (the book is then the page as it is).

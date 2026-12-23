@@ -185,6 +185,26 @@ addEventListener('scroll', function () {
 add();
 </script></body></html>`;
 
+/**
+ * One chapter over three pages (?page=2). 'both': "Next page" and "Next chapter" stand side by side on every page, the title
+ * stays the chapter's. 'turn': only "Next" until the chapter's last page, the title counts the pages. Two chapters.
+ */
+const pagedPage = (kind: 'both' | 'turn', n: number, page: number) => {
+  const to = (label: string, href: string) => `<a href="${href}">${label}</a>`;
+  const next = page < 3 ? `/${kind}/${n}?page=${page + 1}` : n < 2 ? `/${kind}/${n + 1}` : '';
+  const chapter = n < 2 ? to('Next chapter', `/${kind}/${n + 1}`) : '';
+  return `<!DOCTYPE html><html lang="en"><head><title>Tin Compass - Chapter ${n}: Part ${n}${kind === 'turn' && page > 1 ? ` (Page ${page} of 3)` : ''}</title></head><body>
+<article><h1>Chapter ${n}: Part ${n}</h1>${Array.from({ length: 6 }, (_, i) => `<p>G${n} paragraph ${(page - 1) * 6 + i} ${LOREM}.</p>`).join('')}</article>
+<div class="pager">${kind === 'both' ? `${page < 3 ? to('Next page', `/${kind}/${n}?page=${page + 1}`) : ''} ${[1, 2, 3].map((p) => to(String(p), `/${kind}/${n}?page=${p}`)).join(' ')} ${chapter}` : next ? to('Next', next) : ''}</div></body></html>`;
+};
+
+/** One page per chapter, each paragraph put in only when it's nearly on screen. */
+const lazyPage = (n: number) => `<!DOCTYPE html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Moth Garden - Chapter ${n}</title><style>p { min-height: 90px; font-size: 18px }</style></head><body>
+<article><h1>Chapter ${n}</h1><div class="text">${Array.from({ length: 30 }, (_, i) => `<p data-i="${i}"></p>`).join('')}</div></article>
+${n < 2 ? `<a href="/lazy/${n + 1}">Next chapter</a>` : ''}
+<script>var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting && !e.target.textContent) e.target.textContent = 'Z${n} paragraph ' + e.target.getAttribute('data-i') + ' ${LOREM}.'; }); }, { rootMargin: '200px' });
+document.querySelectorAll('p').forEach(function (p) { io.observe(p); });</script></body></html>`;
+
 /** The runner on a real page: the app's scripts injected as web.tsx does, saving into memory. */
 async function runOn(ctx: BrowserContext, url: string, count: number, background = false, resume?: { chapters: number; lastTitle: string }): Promise<{ status: AutoClipStatus; saved: string[]; text: string[]; urls: string[]; waits: number; pages: PageText[] }> {
   const page: Page = await ctx.newPage();
@@ -388,13 +408,15 @@ async function main() {
       const u = new URL(route.request().url());
       const m = u.pathname.match(/^\/(s|cf)\/(\d+)$/);
       const scroll = u.hostname === 'scroll.example.test' ? (u.pathname === '/box' ? 'box' : u.pathname === '/scroll/1' ? 'address' : null) : null;
-      const body = u.hostname === 'under.example.test' && u.pathname === '/under/3' ? underPage() : scroll ? scrollPage(scroll) : u.hostname === 'spa.example.test' && u.pathname === '/viewer' ? SPA : m ? (m[1] === 's' ? staticPage(Number(m[2]), 3) : cfPage(Number(m[2]))) : null;
+      const paged = u.pathname.match(/^\/(both|turn)\/(\d)$/);
+      const lazy = u.pathname.match(/^\/lazy\/(\d)$/);
+      const body = paged ? pagedPage(paged[1] as 'both' | 'turn', Number(paged[2]), Number(u.searchParams.get('page') ?? 1)) : lazy ? lazyPage(Number(lazy[1])) : u.hostname === 'under.example.test' && u.pathname === '/under/3' ? underPage() : scroll ? scrollPage(scroll) : u.hostname === 'spa.example.test' && u.pathname === '/viewer' ? SPA : m ? (m[1] === 's' ? staticPage(Number(m[2]), 3) : cfPage(Number(m[2]))) : null;
       return body ? route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body }) : route.fulfill({ status: 404, body: 'not here' });
     });
       return sites;
     };
     // Each on a page of its own, side by side (the scrolling ones wait for real).
-    const [spa, plain, capped, cf, bgSpa, bgPlain, scr, fg, boxed, again, under, onward] = await Promise.all([
+    const [spa, plain, capped, cf, bgSpa, bgPlain, scr, fg, boxed, again, under, onward, both, turn, lazy, onlyOne] = await Promise.all([
       runOn(await newSites(), 'https://spa.example.test/viewer', 10),
       runOn(await newSites(), 'https://static.example.test/s/1', 10),
       runOn(await newSites(), 'https://static.example.test/s/1', 2),
@@ -407,6 +429,10 @@ async function main() {
       runOn(await newSites(), 'https://scroll.example.test/box', 2000, true, { chapters: 2, lastTitle: 'Chapter 2: Second' }),
       runOn(await newSites(), 'https://under.example.test/under/3', 2000, true),
       runOn(await newSites(), 'https://under.example.test/under/3', 2, true, { chapters: 1, lastTitle: 'Chapter 3 - Third' }),
+      runOn(await newSites(), 'https://paged.example.test/both/1', 2000, true),
+      runOn(await newSites(), 'https://paged.example.test/turn/1', 2000, true),
+      runOn(await newSites(), 'https://lazy.example.test/lazy/1', 2000, true),
+      runOn(await newSites(), 'https://paged.example.test/turn/1', 1),
     ]);
     check('SPA reader: 3 chapters saved in order', spa.saved.join(' | ') === 'Glass Orchard / Chapter 1 | Glass Orchard / Chapter 2 | Glass Orchard / Chapter 3', spa.saved.join(' | '));
     check('SPA reader: stops at the locked episode', spa.status.state === 'paused' && spa.status.message === MESSAGES.locked, JSON.stringify({ state: spa.status.state, message: 'message' in spa.status ? spa.status.message : '' }));
@@ -427,6 +453,14 @@ async function main() {
     check('one address, chapters in pieces: 3 whole chapters', boxed.saved.join(' | ') === L3 && whole(boxed), `${boxed.saved.join(' | ')}; ${boxed.text.map((t) => t.length).join(',')}`);
     check('one address: recommendations aren’t a chapter, the run ends', boxed.status.state === 'finished' && said(boxed).startsWith(MESSAGES.last) && !boxed.text.join('').includes('JUNK'), said(boxed));
     check('one address, opened again: chapters saved before are passed over', again.saved.join(' | ') === 'Checked story / Chapter 3: Third' && whole(again, 3), again.saved.join(' | '));
+
+    const has = (t: string | undefined, tag: string, n: number) => Array.from({ length: n }, (_, i) => i).filter((i) => !t?.includes(`${tag} paragraph ${i} `)).length === 0;
+    for (const [name, x, tag, n, title] of [['chapter in pages, both links', both, 'G', 18, 'Tin Compass / Chapter 1: Part 1 | Tin Compass / Chapter 2: Part 2'], ['chapter in pages, one Next', turn, 'G', 18, 'Tin Compass / Chapter 1: Part 1 | Tin Compass / Chapter 2: Part 2'], ['text drawn on scrolling', lazy, 'Z', 30, 'Moth Garden / Chapter 1 | Moth Garden / Chapter 2']] as const) {
+      check(`${name}: two chapters`, x.saved.join(' | ') === title, `${x.saved.join(' | ')} · ${said(x)}`);
+      check(`${name}: each whole`, x.text.length === 2 && has(x.text[0], `${tag}1`, n) && has(x.text[1], `${tag}2`, n), x.text.map((t) => (t.match(/ paragraph \d+ /g) ?? []).length).join(','));
+    }
+
+    check('chapter in pages: a run of one chapter takes all its pages and nothing more', onlyOne.saved.length === 1 && has(onlyOne.text[0], 'G1', 18) && !onlyOne.text[0].includes('G2 ') && onlyOne.status.state === 'finished', `${onlyOne.saved.join(' | ')} ${said(onlyOne)}`);
 
     const names = ['Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh'];
     check('Next puts it below: every chapter under its own name and number', under.saved.join(' | ') === names.map((x, i) => `Paper Lanterns / Chapter ${i + 3} - ${x}`).join(' | '), under.saved.join(' | '));
