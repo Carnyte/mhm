@@ -30,6 +30,31 @@ export function formatDate(sec: number | undefined): string {
   return new Date(sec * 1000).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
+/** The day of a time, as a heading over a list: "Today", "Yesterday", "Monday", "Dec 3", "Dec 3, 2025"; "Earlier" when unknown. */
+export function dayLabel(sec: number | undefined, now = Date.now()): string {
+  if (!sec) return 'Earlier';
+  const d = new Date(sec * 1000);
+  const today = new Date(now);
+  const days = Math.round((new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86_400_000);
+  // A site's clock may be a little ahead.
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return d.toLocaleDateString('en-US', { weekday: 'long' });
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(d.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }) });
+}
+
+/** A list in runs of the same day, in the order it has. */
+export function byDay<T>(list: readonly T[], timeOf: (x: T) => number | undefined, now = Date.now()): { title: string; data: T[] }[] {
+  const out: { title: string; data: T[] }[] = [];
+  for (const x of list) {
+    const title = dayLabel(timeOf(x), now);
+    const run = out.find((g) => g.title === title);
+    if (run) run.data.push(x);
+    else out.push({ title, data: [x] });
+  }
+  return out;
+}
+
 export function relativeMs(ms: number | undefined): string {
   return ms ? relativeTime(ms / 1000) : 'never';
 }

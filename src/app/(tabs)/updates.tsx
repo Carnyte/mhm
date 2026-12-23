@@ -1,9 +1,10 @@
-// Updates: library stories with new chapters, manual / automatic checks.
+// Updates: library stories with new chapters, under the day each was updated on its site; manual /
+// automatic checks.
 
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
 import { useMemo } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, SectionList, StyleSheet, View } from 'react-native';
 import { showActions } from '../../components/Sheet';
 import { StoryCard } from '../../components/StoryCard';
 import { Empty } from '../../components/states';
@@ -13,7 +14,7 @@ import { checkForUpdates, storiesToCheck, useCheckState } from '../../features/u
 import { acknowledgeUpdates, newChapterCount, useLibrary } from '../../state/library';
 import { useSettings } from '../../state/settings';
 import { useTheme } from '../../theme';
-import { relativeMs } from '../../utils/format';
+import { byDay, relativeMs } from '../../utils/format';
 import { compareKeys } from '../../sources/keys';
 
 export default function UpdatesScreen() {
@@ -28,6 +29,7 @@ export default function UpdatesScreen() {
         .sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0) || compareKeys(a.key, b.key)),
     [storiesMap],
   );
+  const days = useMemo(() => byDay(updated, (s) => s.updated), [updated]);
   const watching = useMemo(() => storiesToCheck().length, [storiesMap]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
@@ -44,9 +46,15 @@ export default function UpdatesScreen() {
           ),
         }}
       />
-      <FlatList
-        data={updated}
+      <SectionList
+        sections={days}
         keyExtractor={(s) => s.key}
+        stickySectionHeadersEnabled={false}
+        renderSectionHeader={({ section }) => (
+          <T size={15} weight="700" accessibilityRole="header" style={styles.day}>
+            {section.title}
+          </T>
+        )}
         onRefresh={() => checkForUpdates()}
         refreshing={false}
         ListHeaderComponent={
@@ -117,6 +125,7 @@ export default function UpdatesScreen() {
 
 const styles = StyleSheet.create({
   head: { margin: 12, padding: 14, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
+  day: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 4 },
   actions: { flexDirection: 'row', gap: 8, marginHorizontal: 18, marginTop: -2, marginBottom: 8 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
 });
