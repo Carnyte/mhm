@@ -33,6 +33,11 @@ nothing is half-done; it is on the phone.
   rotating and reopening (`docs/reader.md` EP-4..6), the Kindle look (`docs/ui_rules.md` §3a), EPUB reading
   (EP-A), background clipping and Clip & next (`docs/clipping/*`).
 
+## Phase 1, now: a global clipping tool (P-CLIP4)
+The user's goal (2026-12-23): clipping that works on reader sites in general; "more tests and more building is required". Spec and steps:
+`docs/clipping/p-clip4.md`. Start with G-1 (the real test as a tool) and G-2 (clips that check themselves), which need no links; then G-3 on Novelpia
+and the sites the user names (links asked for). Phone reports below still come first.
+
 ## Next immediate task: what the user reports from the phone
 1. **WebNovel**: clipped for real and fixed (`docs/clipping/README.md`, end). The user was asked to delete the badly clipped story and
    clip it again, and to say what happens. Next time a site is reported: run the app on it in the simulator first (steps there).

@@ -148,7 +148,7 @@ Read the row(s) that match; each file starts with what it holds. Don't load the 
 | Wattpad (on hold: P4, P7) | `cat docs/wattpad.md` |
 | Novelpia | `cat docs/novelpia.md` |
 | File import (EPUB / HTML / TXT / MD), import corpus, import extras | `cat docs/import.md` (+ `docs/testing.md` for the corpus helpers) |
-| Clipping (Clip this page, Clip & next, auto-clip, background jobs) | `cat docs/clipping/README.md`; specs `docs/clipping/p-clip.md`, `docs/clipping/p-clip2.md` |
+| Clipping (Clip this page, Clip & next, auto-clip, background jobs) | `cat docs/clipping/README.md`; **the current goal, a global clipping tool: `docs/clipping/p-clip4.md`**; specs `docs/clipping/p-clip.md`, `docs/clipping/p-clip2.md` |
 | Reader (pages, headings, reader settings) | `cat docs/reader.md` + `docs/webview.md`; Kindle reader controls in `docs/ui_rules.md` |
 | Audiobook / TTS | `cat docs/audiobook.md` |
 | Library behaviour, update checks, background tasks, notifications | `cat docs/library_updates.md` |

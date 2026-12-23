@@ -19,6 +19,7 @@ its spec in the same commit, and refresh `ACTIVE_HANDOFF.md`.
 
 | order | id | title | status | depends_on | prebuild for the user | gate |
 |---|---|---|---|---|---|---|
+| **now (phase 1)** | **P-CLIP4** | **A global clipping tool: any reader site, proven on the real sites** (`docs/clipping/p-clip4.md`) | pending: more real tests and more building needed | P-CLIP3 | no | none: the user asked for it 2026-12-23 |
 | -1 (first) | P-UI1 | Kindle-style look behind a "Look" switch (`docs/ui_rules.md` §3a) | done (device check pending; built 2026-11-01, default since UI-10) | none | no | none: preview approved |
 | 0 | P-CLIP | "Clip this page" for any website | done (works on the phone 2026-10-27; CLIP-A items not reported one by one) | P5 (done) | no (https only) | none |
 | 1 | P-CLIP2 | "Clip & next", "Clip the next N chapters" (auto-clip), Clip polish | done (device check pending; AC-11 polish waits for the user's reports) | P-CLIP | no (but the next install is T2 because of ca4749f) | none: the user accepted the terms risk |
@@ -42,6 +43,11 @@ Swift 6.4 build fix · Preflight PRE-1..PRE-4 · P-UI1 Kindle-style look (defaul
 follow-up (page turns, imported books' own chapter headings).
 
 ## Phases
+
+### P-CLIP4: a global clipping tool (phase 1, now)
+The user's goal (2026-12-23): clipping that works on WebNovel-like and other reader sites in general, not one site at a time. One
+site is proven so far (WebNovel). To build: a repeatable real test in the simulator, clips that check themselves, real runs
+from Novelpia on, and general fixes from what fails. Spec: `docs/clipping/p-clip4.md`.
 
 ### P-UI1: Kindle-style look (done; device check pending)
 Kindle-like look from the approved preview (`design/kindle-preview/index.html`), built UI-1..UI-10
