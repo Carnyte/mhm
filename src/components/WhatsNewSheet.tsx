@@ -146,7 +146,7 @@ export function WhatsNewSheet() {
               <Point
                 color={clip}
                 icon="airplane-outline"
-                text="Clipped chapters read offline and play as audiobooks, like imported files. Only the text is kept (no pictures), on this phone only, not in backups."
+                text="Clipped chapters read offline and play as audiobooks, like imported files. Only the text is kept (no pictures), on this phone only: Settings → Back up library keeps a copy."
               />
             </View>
           </>

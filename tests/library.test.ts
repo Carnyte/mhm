@@ -298,7 +298,7 @@ describe('backup', () => {
   it('rejects files that are not FicShelf backups, or come from a newer version', () => {
     const lib = loadLibrary();
     expect(() => lib.importBackup({ app: 'other' })).toThrow('not a FicShelf backup');
-    expect(() => lib.importBackup({ app: 'ficshelf', version: 3, stories: [] })).toThrow('newer version');
+    expect(() => lib.importBackup({ app: 'ficshelf', version: 99, stories: [] })).toThrow('newer version');
   });
 });
 

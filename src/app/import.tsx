@@ -18,7 +18,7 @@ import { Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-
 import { Empty, Notice } from '../components/states';
 import { Button, Chip, Input, ProgressBar, Segmented, T } from '../components/ui';
 import { openStory } from '../features/actions';
-import { isImportCopy, removePreviewCover, writePreviewCover } from '../features/importFiles';
+import { deleteImportCopy, removePreviewCover, writePreviewCover } from '../features/importFiles';
 import { filesFor, release, type PickedFile } from '../features/importHandoff';
 import {
   commitImport,
@@ -61,17 +61,6 @@ const MATCHED_BY = { url: 'the same story page', identifier: 'the same book', ha
 
 const newItems = (files: PickedFile[], from: number): Item[] =>
   files.map((file, i) => ({ id: `${from + i}:${file.uri}`, file, status: 'waiting', mode: 'local', onDuplicate: 'replace', title: '', author: '' }));
-
-/** Deletes the copy the picker or iOS made for this screen, never anything else. */
-function deleteCopy(uri: string) {
-  if (!isImportCopy(uri)) return;
-  try {
-    const f = new File(uri);
-    if (f.exists) f.delete();
-  } catch {
-    // The launch sweep gets it.
-  }
-}
 
 /** "3 chapters · 3,794 words · EPUB". */
 function summaryLine(book: ImportedBook): string {
@@ -126,7 +115,7 @@ export default function ImportScreen() {
   /** Leaves the screen, stopping a read and deleting the copies made for it. */
   const close = () => {
     reading.current?.abort();
-    for (const it of itemsRef.current) if (it.status !== 'saving' && it.status !== 'done') deleteCopy(it.file.uri);
+    for (const it of itemsRef.current) if (it.status !== 'saving' && it.status !== 'done') deleteImportCopy(it.file.uri);
     if (router.canGoBack()) router.back();
     else router.replace('/');
   };
@@ -170,7 +159,7 @@ export default function ImportScreen() {
         } catch (e) {
           if (signal.aborted) break;
           update(it.id, { status: 'failed', error: errorMessage(e), progress: undefined });
-          deleteCopy(it.file.uri);
+          deleteImportCopy(it.file.uri);
         }
       }
       busyReading.current = false;
@@ -187,7 +176,7 @@ export default function ImportScreen() {
       const replace = it.mode === 'local' && it.duplicate && it.onDuplicate === 'replace' ? it.duplicate.story.key : undefined;
       if (it.mode === 'local' && it.duplicate && it.onDuplicate === 'skip') {
         update(it.id, { status: 'skipped' });
-        deleteCopy(it.file.uri);
+        deleteImportCopy(it.file.uri);
         continue;
       }
       update(it.id, { status: 'saving', progress: { done: 0, total: it.book.chapters.length } });
@@ -210,7 +199,7 @@ export default function ImportScreen() {
       } catch (e) {
         update(it.id, { status: 'failed', error: errorMessage(e), progress: undefined });
       } finally {
-        deleteCopy(it.file.uri);
+        deleteImportCopy(it.file.uri);
       }
     }
     setSaving(false);

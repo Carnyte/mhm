@@ -727,10 +727,12 @@ export function clearRecentSearches(source?: SourceId) {
 // --- Backup ------------------------------------------------------------------------------------
 
 export const BACKUP_VERSION = 2;
+/** The list inside a full backup (src/features/fullBackup.ts), which has stories' text next to it. */
+export const FULL_BACKUP_VERSION = 3;
 
 export interface BackupFile {
   app: 'ficshelf';
-  version: typeof BACKUP_VERSION;
+  version: number;
   exportedAt: number;
   stories: LibraryStory[];
   bookmarks: Bookmark[];
@@ -739,7 +741,7 @@ export interface BackupFile {
   drafts: Draft[];
 }
 
-/** Imported stories live only on this device: their text and files are never in a backup. */
+/** Imported stories live only on this device: they're in a backup only together with their text (a full one). */
 const isImported = (key: StoryKey) => splitKey(key).source === 'local';
 
 /** A record without what only this device has: downloads, and the file an import was linked to. */
@@ -750,18 +752,20 @@ function portable(s: LibraryStory): LibraryStory {
   return out;
 }
 
-export function exportBackup(): BackupFile {
+/** `withText`: the stories whose text goes along (a full backup), as they're to be written. */
+export function exportBackup(withText?: ReadonlyMap<StoryKey, LibraryStory>): BackupFile {
   const st = libraryStore.get();
+  const left = (key: StoryKey) => isImported(key) && !withText?.has(key);
   return {
     app: 'ficshelf',
-    version: BACKUP_VERSION,
+    version: withText ? FULL_BACKUP_VERSION : BACKUP_VERSION,
     exportedAt: Date.now(),
     stories: Object.values(st.stories)
-      .filter((s) => !isImported(s.key))
-      .map(portable),
+      .filter((s) => !left(s.key))
+      .map((s) => withText?.get(s.key) ?? portable(s)),
     // Bookmarks can hold an excerpt of the text.
-    bookmarks: st.bookmarks.filter((b) => !isImported(b.storyKey)),
-    collections: st.collections.map((c) => (c.storyKeys.some(isImported) ? withKeys(c, c.storyKeys.filter((k) => !isImported(k))) : c)),
+    bookmarks: st.bookmarks.filter((b) => !left(b.storyKey)),
+    collections: st.collections.map((c) => (c.storyKeys.some(left) ? withKeys(c, c.storyKeys.filter((k) => !left(k))) : c)),
     authors: Object.values(st.authors),
     drafts: st.drafts,
   };
@@ -783,23 +787,25 @@ function renumberedLike(s: LibraryStory, prev: LibraryStory | undefined): Librar
  * Merges a backup into the current library; returns the number of stories imported. Takes v1
  * files (numeric FanFiction.net ids, read as 'ffn:' keys) as well as current ones. An imported
  * story only counts when it's on this device (its reading progress is merged); bookmarks and
- * collection entries of imported stories that aren't are skipped.
+ * collection entries of imported stories that aren't are skipped. `restored`: the stories whose
+ * text a full backup has just put on this device, with what that changes in their records.
  */
-export function importBackup(data: unknown): number {
+export function importBackup(data: unknown, restored?: ReadonlyMap<StoryKey, Partial<LibraryStory>>): number {
   const file = data as Partial<BackupFile> & { version?: number };
   if (file?.app !== 'ficshelf' || !Array.isArray(file.stories)) throw new Error('This is not a FicShelf backup file.');
-  if ((file.version ?? 1) > BACKUP_VERSION) throw new Error('This backup is from a newer version of FicShelf. Update the app, then restore it.');
+  if (file.version === FULL_BACKUP_VERSION && !restored) throw new Error('This is only the list from a full backup. Restore the whole .ficshelf file instead.');
+  if ((file.version ?? 1) > (restored ? FULL_BACKUP_VERSION : BACKUP_VERSION)) throw new Error('This backup is from a newer version of FicShelf. Update the app, then restore it.');
   let n = 0;
   libraryStore.set((st) => {
     const stories = { ...st.stories };
-    const missing = (key: StoryKey) => isImported(key) && !stories[key];
+    const missing = (key: StoryKey) => isImported(key) && !stories[key] && !restored?.has(key);
     for (const raw of file.stories as unknown[]) {
       const read = normalizeStory(raw);
       if (!read || missing(read.key)) continue;
-      // The files an import was linked to are on the device that made the backup, not here.
+      // The files an import was linked to are on the device that made the backup, not here (unless `restored`).
       const prev = stories[read.key];
       const s = renumberedLike(portable(read), prev);
-      const merged: LibraryStory = { ...s, ...prev, inLibrary: s.inLibrary || !!prev?.inLibrary };
+      const merged: LibraryStory = { ...s, ...prev, ...restored?.get(read.key), inLibrary: s.inLibrary || !!prev?.inLibrary };
       if (prev?.readChapters || s.readChapters) {
         merged.readChapters = [...new Set([...(prev?.readChapters ?? []), ...(s.readChapters ?? [])])].sort((a, b) => a - b);
       }

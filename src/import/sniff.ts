@@ -49,6 +49,7 @@ export function sniffFile(bytes: Uint8Array, fileName: string): SniffResult {
       return unsupported('zip', 'This file is damaged: it isn’t a readable zip archive.');
     }
     if (names.includes('META-INF/container.xml')) return { kind: 'epub' };
+    if (names.includes('backup.json')) return unsupported('backup', 'This is a FicShelf backup, not a story. Restore it with Settings → Library & storage → Restore from backup.');
     if (names.includes('word/document.xml')) return unsupported('docx', 'Word documents can’t be imported. Save the document as HTML (Web Page) or plain text, or as an EPUB, and import that.');
     if (names.includes('content.xml') && names.includes('mimetype')) return unsupported('odt', 'OpenDocument files can’t be imported. Save the document as HTML or plain text and import that.');
     return unsupported('zip', 'This zip archive isn’t an EPUB. Unzip it and import the story file inside, or import the EPUB itself.');

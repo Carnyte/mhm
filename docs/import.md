@@ -35,7 +35,7 @@
 - **Reader for local stories**: `LOCAL_CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'nonce-{nonce}'"`
   on `about:blank`; images stored as `<img src="ficshelf-img:<n>">`, `chapterImages` reads them into
   `data:` URIs, `withBookImages` swaps them in; web `<img>` removed under the CSP.
-- Local stories never reach network code (tested), are never checked for updates, are not in backups.
+- Local stories never reach network code (tested), are never checked for updates, are in the full backup only.
 
 ---
 
@@ -183,7 +183,13 @@ Imported (and clipped) stories exist only on the phone and are not in backups; n
       that structure and re-validate. Share with `Sharing.shareAsync(uri, {mimeType: 'application/epub+zip', UTI: 'org.idpf.epub-container'})`.
       Scope: local stories by default; for AO3 works offer **"Download EPUB from AO3"** instead; FFN and
       Wattpad export is OQ-6 (default no).
-- [ ] IMPX-2 `.ficshelf` full backup: a zip (fflate) with `backup.json` (`BackupFile`, new version),
+- [x] IMPX-2 (2026-12-23, user's choice; as built: `src/features/fullBackup.ts`, screens Back up library and
+      Restore. Text always in it: local stories, files linked to a site's story, downloads of stories their site
+      deleted; other downloads with a switch; saved AO3 pictures. Written and read a piece at a time on disk, never whole
+      in memory; no zip64 (over 4 GB or 65,000 parts is refused). Restoring only adds: text that's here stays, a clipped story gets
+      the later chapters it lacks (same pages so far), AO3 downloads go under the site's current numbers. From outside: file names
+      come from the normalized record, never the archive; chapters go through the sanitizer (`cleanChapter`);
+      checksums checked; a story with a bad part is left out and named. Not in it: settings, logins, listening places) `.ficshelf` full backup: a zip (fflate) with `backup.json` (`BackupFile`, new version),
       `chapters/<key>/<n>.html` and `imports/<dir>/*` for local stories (**clipped stories included**),
       optionally site-story downloads (off by default). Restore through "Open in FicShelf" (`sniff.ts`
       sees a zip containing `backup.json`). `app.json`: `CFBundleDocumentTypes` adds
@@ -223,7 +229,7 @@ FicHub opt-in, one request at a time, contact UA; backups never include cookies 
 
 ### tests
 - [x] IMPX-T1 `tests/export-epub.test.ts`: export → `parseImport` round trip (titles, words, images equal).
-- [ ] IMPX-T2 `tests/backup-zip.test.ts`: round trip; hostile zip (zip-slip, zip bomb) refused; v1 / v2 JSON still accepted.
+- [x] IMPX-T2 `tests/full-backup.test.ts`, `tests/backup-screens.test.tsx`: round trip; hostile zip (zip-slip, zip bomb) refused; v1 / v2 JSON still accepted.
 - [ ] IMPX-T3 FicHub fake transport: one request at a time, 429 honoured, opt-in respected.
 
 ### acceptance
@@ -239,6 +245,6 @@ App ID budget on a free account; FicHub API instability; backup size.
 | id | question | default |
 |---|---|---|
 | OQ-6 | EPUB export of downloaded site stories? | Yes (user, 2026-12-22) |
-| OQ-8 | Import defaults | Built: keep originals on, ask to link AO3 / FFN files. Full backup: imported text always, site downloads off (not built) |
+| OQ-8 | Import defaults | Built: keep originals on, ask to link AO3 / FFN files. Full backup: imported text always, site downloads off (built 2026-12-23) |
 | OQ-9 | Links from Safari | Shortcut + bookmarklet (CLIP-16); share extension only on request |
 | OQ-10 | FicHub and clipping for other sites | Clip approved (P-CLIP); FicHub opt-in, only if asked |

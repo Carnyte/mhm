@@ -61,7 +61,9 @@
   ignored when the record has ids; **`ffn` and `ao3` bags are merged, not replaced (add new site bags
   there)**; a record failing `keep()` (`inLibrary || followed || favorited || downloaded || lastReadAt`)
   is deleted; `persistStory` writes `story:<key>` (FFN also a numeric `id`).
-- Backups: `exportBackup` leaves out local stories, their bookmarks and collection entries (`isImported`),
+- Full backup (`src/features/fullBackup.ts`, `.ficshelf`, a zip): `backup.json` = `BackupFile` version 3 plus `texts` (chapters and
+  their remote ids), `files`, `pictures`; `chapters/<dir>/<n>.html`, `imports/<dir>/…`, `pictures/<dir>/…`. Nothing new is stored on the phone.
+- Backups (lists only, version 2): `exportBackup` leaves out local stories, their bookmarks and collection entries (`isImported`),
   and passes records through `portable()` (drops `local`, `downloaded:false`, strips `ficshelf-doc:` covers);
   `importBackup` accepts v1 files and refuses newer versions.
 - kv keys: `story:<StoryKey>`, `author:<authorKey>`, `bookmarks`, `collections`, `drafts`, `searches`,

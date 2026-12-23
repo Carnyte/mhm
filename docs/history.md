@@ -118,6 +118,7 @@ every open question with its default. The user's next install is T2 (prebuild) b
 | 2026-12-22 | d8fd2dc, e99452d, 4b33bf5, f978d3f | The four things the user chose: AO3 replies, search across sites, EPUB export, offline pictures and creators' styles; installed on the phone the same day |
 | 2026-12-22 | b7baaa3 | "i tried clipping m.webnovel.com but it didn't work, sure it clipped the first chapter, but nothing afterwards": clipping reads on by scrolling where a reader has no Next |
 | 2026-12-22 | a2e4ef2 | "when trying to clip the 2nd chapter after already clipping chap 1, it repeats the same content": what the story has already is left out of every clip |
+| 2026-12-23 | "Back up the whole library …" | "keep working", then asked with options: the user chose "Full backup" (IMPX-2); WebNovel "Haven't tried yet" |
 
 ---
 

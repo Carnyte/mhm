@@ -29,6 +29,8 @@ Nothing native can be verified in the container: say what still needs a device t
 ---
 
 ### 8.2 Test files (51) and counts at `5cc19e8`
+Added with the full backup (88 files, 1486 tests): full-backup 12 (`fullBackup.ts` on the fake file system: round trip, a library in use, hostile and damaged files), backup-screens 4, native-intent +1. The fake `File` has `open()` (a FileHandle).
+
 Added with leaving out saved chapters (86 files, 1469 tests): clip-saved 10 (`savedText.ts` through `parseClip`), auto-clip +3, clip-script +1 (text drawn anew), clip-screen +1 (the user scrolled on by hand). `scripts/clip-check.ts` 55/55: Clip tapped by hand twice on the scrolling readers.
 
 Added with reading on by scrolling (85 files, 1454 tests): auto-clip +10 (pieces, junk, gap, opened again, dead and disabled Next), clip-script +5 (fresh captures, hidden and late chapters, comments), clip-parse +3, clip-commit +1, clip-screen +1, clip-report +1. `scripts/clip-check.ts` 47/47: two scrolling readers in Chromium; every run has its own browser context, all at once (about 25 s).

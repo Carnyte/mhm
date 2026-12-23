@@ -24,6 +24,13 @@ describe('redirectSystemPath', () => {
     expect(redirectSystemPath({ path: 'FILE:///tmp/a.txt', initial: false })).toMatch(/^\/import\?open=/);
   });
 
+  it('sends a backup to the restore screen, with a ticket too', () => {
+    const file = `${INBOX}ficshelf-backup-2026-12-23.ficshelf`;
+    const to = redirectSystemPath({ path: file, initial: true });
+    expect(to).toMatch(/^\/restore\?open=[a-z0-9]+$/);
+    expect(filesFor(to.split('=')[1])).toEqual([{ uri: file, name: 'ficshelf-backup-2026-12-23.ficshelf' }]);
+  });
+
   it.each(['Fic%20%233%20-%20Harbour.epub', 'What%20now%3F.html', '100%25%20done.epub', 'Caf%C3%A9.txt'])(
     'hands the screen the file as iOS named it: %s',
     (name) => {

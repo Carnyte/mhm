@@ -12,6 +12,7 @@
 
 import { Inflate } from 'fflate';
 import { ImportError, MAX_UNCOMPRESSED_BYTES } from './types';
+import { crc32Async } from './zipWrite';
 
 export interface ZipEntry {
   name: string;
@@ -24,6 +25,8 @@ export interface ZipEntry {
   size: number;
   /** Offset of the entry's local header. */
   offset: number;
+  /** The checksum the archive gives for the contents. */
+  crc?: number;
 }
 
 const u16 = (b: Uint8Array, i: number) => b[i] | (b[i + 1] << 8);
@@ -69,12 +72,17 @@ export function listZip(bytes: Uint8Array): ZipEntry[] {
     count = u32(bytes, z + 32);
     offset = u32(bytes, z + 48);
   }
+  return readDirectory(bytes, offset, count);
+}
+
+/** `count` entries of a central directory that starts at `p`. */
+function readDirectory(bytes: Uint8Array, p: number, count: number): ZipEntry[] {
   const entries: ZipEntry[] = [];
-  let p = offset;
   for (let n = 0; n < count; n++) {
     if (p + 46 > bytes.length || u32(bytes, p) !== 0x02014b50) throw broken();
     const flags = u16(bytes, p + 8);
     const method = u16(bytes, p + 10);
+    const crc = u32(bytes, p + 16);
     let compressedSize = u32(bytes, p + 20);
     let size = u32(bytes, p + 24);
     const nameLen = u16(bytes, p + 28);
@@ -102,7 +110,7 @@ export function listZip(bytes: Uint8Array): ZipEntry[] {
         e += 4 + len;
       }
     }
-    if (!name.endsWith('/')) entries.push({ name, method, flags, compressedSize, size, offset: local });
+    if (!name.endsWith('/')) entries.push({ name, method, flags, compressedSize, size, offset: local, crc });
     p += 46 + nameLen + extraLen + commentLen;
   }
   return entries;
@@ -175,4 +183,37 @@ export async function readEntryAsync(bytes: Uint8Array, entry: ZipEntry, pause: 
     r = steps.next();
   }
   return r.value;
+}
+
+/** Bytes that are read a piece at a time (a file on disk). */
+export interface ByteSource {
+  size: number;
+  read(at: number, length: number): Uint8Array;
+}
+
+/** listZip for a file too big to hold in memory: only its end is read. No zip64. */
+export function listZipFile(file: ByteSource): ZipEntry[] {
+  const tail = file.read(Math.max(0, file.size - 22 - 65535), 22 + 65535);
+  const base = file.size - tail.length;
+  let i = tail.length - 22;
+  while (i >= 0 && u32(tail, i) !== 0x06054b50) i--;
+  if (i < 0) throw broken();
+  const count = u16(tail, i + 10);
+  const length = u32(tail, i + 12);
+  const offset = u32(tail, i + 16);
+  if (count === 0xffff || offset + length > base + i) throw broken();
+  const dir = file.read(offset, length);
+  if (dir.length !== length) throw broken();
+  return readDirectory(dir, 0, count);
+}
+
+/** One entry of such a file, its checksum checked: a damaged part throws, it's never handed on. */
+export async function readFileEntry(file: ByteSource, entry: ZipEntry, max: number, pause: () => Promise<void>): Promise<Uint8Array> {
+  if (entry.size > max || entry.compressedSize > max + 1024) throw new ImportError('too-large', 'A part of this file is too large.');
+  const head = file.read(entry.offset, 30);
+  if (head.length < 30) throw broken();
+  const bytes = file.read(entry.offset, 30 + u16(head, 26) + u16(head, 28) + entry.compressedSize);
+  const out = await readEntryAsync(bytes, { ...entry, offset: 0 }, pause);
+  if (out.length !== entry.size || (entry.crc != null && (await crc32Async(out, pause)) !== entry.crc)) throw broken();
+  return out;
 }

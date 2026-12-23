@@ -206,6 +206,19 @@ export const importedPicture = (key: StoryKey, n: number) => pictureFile(key, li
 /** An imported story's cover. */
 export const importedCover = (s: { key: StoryKey; local?: LocalOrigin }) => pictureFile(s.key, s.local?.cover);
 
+/** The files a story's record names that are really there (for a backup): original, cover, pictures. */
+export function storyFiles(s: { key: StoryKey; local?: LocalOrigin }): { name: string; file: File }[] {
+  const names = [s.local?.original, s.local?.cover, ...Object.values(s.local?.images ?? {})].filter((n): n is string => !!n);
+  const dir = storyDir(s.key);
+  return [...new Set(names)].map((name) => ({ name, file: new File(dir, ...name.split('/')) })).filter(({ file }) => file.exists);
+}
+
+/** Puts a file back into a story's folder (a restore). `name` is one normalizeLocal lets through, never a path from outside. */
+export function putStoryFile(key: StoryKey, name: string, bytes: Uint8Array) {
+  const at = name.lastIndexOf('/');
+  writeFile(at < 0 ? storyDir(key) : new Directory(storyDir(key), name.slice(0, at)), name.slice(at + 1), bytes);
+}
+
 const PREVIEW_DIR = 'import-preview';
 
 /**
@@ -273,6 +286,17 @@ export function isImportCopy(uri: string): boolean {
   const dir = path.slice(0, path.lastIndexOf('/') + 1);
   const app = docs.replace(/Documents\/$/, '');
   return dir === `${docs}Inbox/` || dir === `${cache}DocumentPicker/` || (dir.startsWith(`${app}tmp/`) && /^[^/]+-Inbox\/$/.test(dir.slice(app.length + 4)));
+}
+
+/** Deletes the copy the picker or iOS made for a screen of the app, never anything else. */
+export function deleteImportCopy(uri: string) {
+  if (!isImportCopy(uri)) return;
+  try {
+    const f = new File(uri);
+    if (f.exists) f.delete();
+  } catch {
+    // The launch sweep gets it.
+  }
 }
 
 /** Files older than this are left-overs (the one being opened right now is newer). */

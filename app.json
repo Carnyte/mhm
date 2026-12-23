@@ -20,6 +20,14 @@
         "ITSAppUsesNonExemptEncryption": false,
         "CFBundleDocumentTypes": [
           {
+            "CFBundleTypeName": "FicShelf Backup",
+            "CFBundleTypeRole": "Editor",
+            "LSHandlerRank": "Owner",
+            "LSItemContentTypes": [
+              "com.ficshelf.backup"
+            ]
+          },
+          {
             "CFBundleTypeName": "EPUB Book",
             "CFBundleTypeRole": "Viewer",
             "LSHandlerRank": "Alternate",
@@ -36,6 +44,20 @@
               "public.plain-text",
               "net.daringfireball.markdown"
             ]
+          }
+        ],
+        "UTExportedTypeDeclarations": [
+          {
+            "UTTypeIdentifier": "com.ficshelf.backup",
+            "UTTypeDescription": "FicShelf Backup",
+            "UTTypeConformsTo": [
+              "public.data"
+            ],
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "ficshelf"
+              ]
+            }
           }
         ],
         "UTImportedTypeDeclarations": [

@@ -27,7 +27,7 @@ its spec in the same commit, and refresh `ACTIVE_HANDOFF.md`.
 | 3 | P6 | AO3 login and social | done (device check pending; login 2026-11-01, social 2026-12-22) | P3 (done) | no | user has an AO3 account (asked for the login 2026-11-01) |
 | 4 | P7 | Wattpad login and social | on hold (as P4) | P4 | no | Wattpad account + the ≤10-request endpoint check |
 | 5 | P8 | Polish and optional extras | in_progress (POL-1, 3, 4, 8 done 2026-12-22; the rest per item) | P4 for "All" search | no (share extension: yes) | per item |
-| 6 | P-IMPORT-X | Import extras: EPUB export, `.ficshelf` backup, FicHub, share extension | EPUB export done 2026-12-22 (user's choice); the rest only-if-asked | P5 | `.ficshelf` Open-in and share extension: yes | user request |
+| 6 | P-IMPORT-X | Import extras: EPUB export, `.ficshelf` backup, FicHub, share extension | EPUB export done 2026-12-22, full backup 2026-12-23 (user's choices; device check pending); the rest only-if-asked | P5 | `.ficshelf` Open-in and share extension: yes | user request |
 | 7 | P-NOVELPIA | Optional Novelpia source | optional | P-CLIP | no | Novelpia's terms read + user go-ahead + short live test with OK |
 
 The design notes numbered phases differently (Phase 4 = Wattpad, Phase 5 = import, though import

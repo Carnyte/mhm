@@ -3,9 +3,7 @@
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import * as DocumentPicker from 'expo-document-picker';
-import { File, Paths } from 'expo-file-system';
 import { router, Stack } from 'expo-router';
-import * as Sharing from 'expo-sharing';
 import { useEffect, useState } from 'react';
 import { Alert, Platform, ScrollView, Switch, View } from 'react-native';
 import { ReaderSettingsPanel } from '../components/ReaderSettingsPanel';
@@ -15,6 +13,7 @@ import { deleteSnapshot, httpCache, snapshotInfo } from '../db/kv';
 import { CLIP_BATCHES, CLIP_PACES, MAX_CLIP_RUN, type ClipPace } from '../features/clipPace';
 import { downloadedBytes, removeAllDownloads } from '../features/downloads';
 import { importFilesBytes } from '../features/importFiles';
+import { handOff } from '../features/importHandoff';
 import { picturesBytes } from '../features/pictures';
 import { pickStoryFiles } from '../features/importPicker';
 import { configureBackgroundChecks, requestNotificationPermission } from '../features/updates';
@@ -22,7 +21,7 @@ import { LANGUAGES, RATINGS, SORTS } from '../ffn/constants';
 import { invalidate } from '../hooks/useQuery';
 import { bridge } from '../net/bridge';
 import { clearImageCache } from '../net/images';
-import { clearHistory, exportBackup, importBackup, useLibrary } from '../state/library';
+import { clearHistory, useLibrary } from '../state/library';
 import { useBridgeStatus, useSession } from '../state/session';
 import { clipSettings, LOOK_LABELS, lookOf, setFandomHidden, updateReader, updateSettings, updateSource, useSettings, type Look } from '../state/settings';
 import { useTheme } from '../theme';
@@ -64,28 +63,14 @@ export default function SettingsScreen() {
     configureBackgroundChecks();
   };
 
-  const doExport = async () => {
-    try {
-      const file = new File(Paths.cache, `ficshelf-backup-${new Date().toISOString().slice(0, 10)}.json`);
-      if (file.exists) file.delete();
-      file.create();
-      file.write(JSON.stringify(exportBackup(), null, 1));
-      await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Save library backup', UTI: 'public.json' });
-    } catch (e) {
-      toast(`Backup failed: ${(e as Error).message}`, 'error');
-    }
-  };
-
   const doImport = async () => {
     try {
-      // MIME types only: the picker silently drops UTI strings such as 'public.json'.
-      const res = await DocumentPicker.getDocumentAsync({ type: ['application/json'], copyToCacheDirectory: true });
-      if (res.canceled || !res.assets?.[0]) return;
-      const text = await new File(res.assets[0].uri).text();
-      const n = importBackup(JSON.parse(text));
-      toast(`Imported ${n} stories`, 'success');
+      // Any file: iOS has no type for .ficshelf files that the picker takes. The restore screen checks what it is.
+      const res = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
+      const file = res.canceled ? undefined : res.assets?.[0];
+      if (file) router.push({ pathname: '/restore', params: { open: handOff([{ uri: file.uri, name: file.name }]) } });
     } catch (e) {
-      toast(`Import failed: ${(e as Error).message}`, 'error');
+      toast(`Couldn’t open the file picker: ${(e as Error).message}`, 'error');
     }
   };
 
@@ -243,7 +228,7 @@ export default function SettingsScreen() {
 
       <Section
         title="Imported files"
-        footer="Imported stories exist only on this device and aren’t in backups. Keeping the original file lets you import it again later without finding it."
+        footer="Imported stories exist only on this device: back up your library to keep a copy of them. Keeping the original file lets you import it again later without finding it."
       >
         <Row icon="document-outline" iconColor={c.source.local} title="Import a file" subtitle="EPUB, HTML, text or Markdown" onPress={pickStoryFiles} />
         <Row title="Imported stories" value={String(imported.length)} />
@@ -312,7 +297,7 @@ export default function SettingsScreen() {
             }
           />
         )}
-        <Row icon="share-outline" title="Back up library" subtitle="Saves stories, progress, bookmarks, collections, drafts (not imported stories)" onPress={doExport} />
+        <Row icon="share-outline" title="Back up library" subtitle="One file with your stories, progress, bookmarks and collections, imported and clipped stories included" onPress={() => router.push('/backup')} />
         <Row icon="download-outline" title="Restore from backup" onPress={doImport} />
         <Row icon="image-outline" title="Clear image cache" onPress={() => (clearImageCache(), toast('Image cache cleared'))} />
         <Row

@@ -23,6 +23,31 @@ const MIMES = Object.entries(EXT);
 
 const storyDir = (key: StoryKey) => new Directory(Paths.document, ROOT, key.replace(':', '_'));
 
+const PICTURE_NAME = /^[0-9a-f]{16}\.(?:jpg|png|gif|webp)$/;
+
+/** A story's saved pictures as files (for a backup). */
+export function pictureFiles(key: StoryKey): { name: string; file: File }[] {
+  try {
+    const dir = storyDir(key);
+    if (!dir.exists) return [];
+    return dir
+      .list()
+      .filter((f): f is File => f instanceof File && PICTURE_NAME.test(f.name))
+      .map((file) => ({ name: file.name, file }));
+  } catch {
+    return [];
+  }
+}
+
+/** Puts a saved picture back (a restore); a name that isn't one of ours is ignored. */
+export function putPicture(key: StoryKey, name: string, bytes: Uint8Array) {
+  if (!PICTURE_NAME.test(name)) return;
+  const f = new File(storyDir(key), name);
+  if (f.exists) return;
+  f.create({ intermediates: true });
+  f.write(bytes);
+}
+
 const IMG_SRC = /<img\b[^>]*?\ssrc="(https?:\/\/[^"]+)"/gi;
 const plain = (src: string) => src.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 

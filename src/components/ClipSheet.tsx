@@ -262,7 +262,7 @@ export function ClipSheet({
         )}
         <Button title={mode === 'run' ? 'Not now' : 'Cancel'} kind="ghost" disabled={saving} onPress={onClose} />
         <T faint size={12} style={{ lineHeight: 17 }}>
-          Only the text is kept, on this phone ({formatFull(book.words)} words; no pictures). Clipped stories aren’t in backups.
+          Only the text is kept, on this phone ({formatFull(book.words)} words; no pictures). Settings → Back up library keeps a copy.
         </T>
       </ScrollView>
     </Modal>

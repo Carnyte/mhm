@@ -406,7 +406,7 @@ TestFlight builds **expire after 90 days**.
   Markdown files (several at once). You can also send one from the Files app, Safari or Mail:
   tap **Share** (or press and hold the file → **Share**) and choose **FicShelf**. An EPUB from AO3
   or FanFiction.net can be linked to the story on the site (updates and its page keep working).
-  Imported stories exist **only on this iPhone** and aren't in backups, so keep the original files
+  Imported stories exist **only on this iPhone**: use Settings → Back up library and keep the file
   somewhere safe (for example iCloud Drive). PDF and Kindle (MOBI, AZW3) files can't be imported:
   download the EPUB instead.
 

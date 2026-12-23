@@ -98,6 +98,41 @@ export function fsModule() {
       const bytes = typeof content === 'string' ? new Uint8Array(Buffer.from(content, o.encoding === 'base64' ? 'base64' : 'utf8')) : new Uint8Array(content);
       files.set(this.path, bytes);
     }
+    /** A FileHandle: reads or writes at `offset`. 'wt' empties the file first. */
+    open(mode = 'rw') {
+      const path = this.path;
+      if (!files.has(path)) throw new Error(`missing: ${path}`);
+      if (mode === 'wt') files.set(path, new Uint8Array());
+      let closed = false;
+      let extra: Uint8Array[] = [];
+      const flush = () => {
+        if (extra.length) files.set(path, new Uint8Array(Buffer.concat([files.get(path)!, ...extra])));
+        extra = [];
+      };
+      return {
+        offset: 0 as number | null,
+        get size() {
+          flush();
+          return files.get(path)!.length;
+        },
+        readBytes(n: number) {
+          if (closed) throw new Error('closed');
+          const at = this.offset ?? 0;
+          const out = new Uint8Array(files.get(path)!.subarray(at, at + n));
+          this.offset = at + out.length;
+          return out;
+        },
+        // Only ever written in order.
+        writeBytes(b: Uint8Array) {
+          if (closed || mode === 'r') throw new Error('not open for writing');
+          extra.push(new Uint8Array(b));
+        },
+        close() {
+          flush();
+          closed = true;
+        },
+      };
+    }
     async bytes() {
       return this.bytesSync();
     }
