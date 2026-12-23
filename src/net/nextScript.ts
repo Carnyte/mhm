@@ -37,6 +37,7 @@ export interface NextMessage {
   nonce: string;
   action: NextAction;
   url: string;
+  title?: string;
   /** A usable Next was found (score ≥ 30, visible, enabled, not a buy / unlock control). */
   found: boolean;
   label?: string;
@@ -282,7 +283,7 @@ export function nextScript(nonce: string, action: NextAction): string {
       else if (!all[i].hidden && !all[i].locked) usable.push(all[i]);
     }
     var best = usable[0];
-    var m = { url: location.href, found: !!best, candidates: usable.length, fp: fingerprint(), lock: lockSignals() };
+    var m = { url: location.href, title: document.title || '', found: !!best, candidates: usable.length, fp: fingerprint(), lock: lockSignals() };
     if (best) { m.label = best.label; m.kind = best.kind; m.score = best.score; }
     else if (off) m.disabled = true;
     var bot = botCheck();

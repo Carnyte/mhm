@@ -22,6 +22,7 @@ export const captureError = (code: unknown) => CAPTURE_ERRORS[String(code)] ?? C
 export function toProbe(m: Record<string, unknown>): PageProbe {
   return {
     url: String(m.url ?? ''),
+    title: typeof m.title === 'string' ? m.title : undefined,
     found: m.found === true,
     disabled: m.disabled === true,
     fp: typeof m.fp === 'string' ? m.fp : '',
@@ -43,8 +44,8 @@ export function clipPage(ask: Ask): Omit<Required<AutoClipPage>, 'state'> {
   return {
     probe,
     press: async () => toProbe(await ask(NEXT_MESSAGE, pressNextScript)),
-    readOn: async (): Promise<ReadOn> => {
-      const m = await ask(NEXT_MESSAGE, (nonce) => readOnScript(nonce), READ_ON_MAX_MS + 8000);
+    readOn: async (below = false): Promise<ReadOn> => {
+      const m = await ask(NEXT_MESSAGE, (nonce) => readOnScript(nonce, { below }), READ_ON_MAX_MS + 8000);
       // Whatever loaded, a lock notice or a bot check on the page now counts.
       return { ...(await probe()), grown: m.grown === true, same: m.same === true, from: fromOf(m) };
     },

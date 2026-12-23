@@ -10,8 +10,8 @@
 // new chapter stays. What's taken out is always text the story has.
 
 import { render } from 'dom-serializer';
-import { Comment, isTag, isText, type AnyNode, type Element, type Text } from 'domhandler';
-import { append, removeElement } from 'domutils';
+import { Comment, isTag, isText, Text, type AnyNode, type Element } from 'domhandler';
+import { append, appendChild, removeElement } from 'domutils';
 import { blockText, el, isBlock, isChapterHeading, parseMarkup, parseMarkupAsync } from './dom';
 
 export interface SavedChapter {
@@ -136,12 +136,12 @@ const wordsOf = (s: string) => Math.max(s.match(/\S+/g)?.length ?? 0, Math.floor
 const PARAGRAPH = /^(?:p|li|h[1-6])$/;
 
 /** Whether some place on the page holds enough text for a chapter, outside menus, footers and comments. */
-function hasStory(root: AnyNode[]): boolean {
+function hasStory(root: AnyNode[], only?: ReadonlySet<Text>): boolean {
   const places = new Map<AnyNode | null, number>();
   const walk = (nodes: AnyNode[], place: Element | null) => {
     for (const n of nodes) {
       if (isText(n)) {
-        if (n.data.trim()) places.set(place, (places.get(place) ?? 0) + wordsOf(n.data));
+        if (n.data.trim() && (!only || only.has(n))) places.set(place, (places.get(place) ?? 0) + wordsOf(n.data));
       } else if (isTag(n) && !isFurniture(n)) walk(n.children, isBlock(n) && !PARAGRAPH.test(n.name) ? n : place);
     }
   };
@@ -227,6 +227,96 @@ export async function markChapterHeadings(html: string, numberOf: (s: string) =>
   const name = real.find((f) => isH(f.e))?.e.name ?? 'h2';
   for (const f of real) if (!isH(f.e)) f.e.name = name;
   return render(doc, { encodeEntities: 'utf8' });
+}
+
+/** Fewer words than this after a heading isn't a chapter under it. */
+const MIN_CHAPTER_WORDS = 60;
+
+interface Heading {
+  e: Element;
+  text: string;
+  words: number;
+}
+
+/** The page's h1 to h3 outside menus and comments, each with how many words follow it up to the next. */
+function headingsOf(root: AnyNode[]): Heading[] {
+  const out: Heading[] = [];
+  const walk = (nodes: AnyNode[]) => {
+    for (const x of nodes) {
+      if (isText(x)) {
+        if (out.length) out[out.length - 1].words += wordsOf(x.data);
+      } else if (isTag(x) && !isFurniture(x)) {
+        const text = /^h[1-3]$/.test(x.name) ? blockText(x.children).replace(/\s+/g, ' ').trim() : '';
+        if (text) out.push({ e: x, text, words: 0 });
+        else walk(x.children);
+      }
+    }
+  };
+  walk(root);
+  return out;
+}
+
+const isNamed = (name: string, text: string) => !!squash(name) && squash(name) === squash(text);
+
+/**
+ * Numbers for chapters whose headings have only a name ("Broken Chains"), from the page's title: it names one of them
+ * with its number ("Chapter 5 - Broken Chains"), and the others are the headings made the same way before and after it.
+ * They then read "Chapter 4: …", "Chapter 5: …", so they're told apart, matched and named like any others.
+ */
+export async function numberHeadings(html: string, chapter: string | undefined, numberOf: (s: string | undefined) => number | undefined, pause: () => Promise<void> = async () => {}): Promise<string | undefined> {
+  const n = numberOf(chapter);
+  const name = chapter?.replace(/^\s*\p{L}+\.?\s*\d{1,5}\s*[-–—:|.]\s*/u, '');
+  if (n == null || !name || name === chapter) return undefined;
+  const doc = await parseMarkupAsync(html, pause);
+  const all = headingsOf(el(doc.children, 'body')?.children ?? doc.children).filter((h) => h.words >= MIN_CHAPTER_WORDS);
+  const hit = all.find((h) => isNamed(name, h.text));
+  if (!hit) return undefined;
+  const alike = all.filter((h) => h.e.name === hit.e.name && (h.e.attribs.class ?? '') === (hit.e.attribs.class ?? ''));
+  const at = alike.indexOf(hit);
+  // Some have numbers of their own: leave them all as they are.
+  if (alike.some((h) => numberOf(h.text) != null) || n - at < 0) return undefined;
+  alike.forEach((h, i) => {
+    h.e.children = [];
+    appendChild(h.e, new Text(`Chapter ${n - at + i}: ${h.text}`));
+  });
+  return render(doc, { encodeEntities: 'utf8' });
+}
+
+export interface Opening {
+  html: string;
+  /** The heading the text opens with. */
+  heading?: string;
+  /** Words left out before it. */
+  words: number;
+}
+
+/**
+ * New text under a chapter (a page that adds the next one below) may begin with what belongs to the one above: its
+ * comment count, an advert, the writer's box. What stands before the first chapter's heading goes, as long as none of it is
+ * as long as story text.
+ */
+export async function fromHeading(html: string, pause: () => Promise<void> = async () => {}): Promise<Opening> {
+  const doc = await parseMarkupAsync(html, pause);
+  const body = el(doc.children, 'body')?.children ?? doc.children;
+  const first = headingsOf(body).find((h) => h.words >= MIN_CHAPTER_WORDS);
+  if (!first) return { html, words: 0 };
+  const before: Text[] = [];
+  const inside = (n: AnyNode) => {
+    for (let p: AnyNode | null = n; p; p = p.parent) if (p === first.e) return true;
+    return false;
+  };
+  for (const { node } of piecesOf(body)) {
+    if (inside(node)) break;
+    before.push(node);
+  }
+  // Story text before it (the rest of a chapter that loads in pieces): nothing is touched.
+  if (hasStory(body, new Set(before))) return { html, words: 0 };
+  let words = 0;
+  for (const node of before) {
+    words += wordsOf(node.data);
+    takeOut(node);
+  }
+  return { html: before.length ? render(doc, { encodeEntities: 'utf8' }) : html, heading: first.text, words };
 }
 
 function headingNumber(e: Element, numberOf: (s: string) => number | undefined): number | undefined {

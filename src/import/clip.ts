@@ -12,10 +12,10 @@ import { findAll, prepend, removeElement } from 'domutils';
 import { decodeEntities } from '../html/dom';
 import { MAX_CLIP_CHARS } from '../net/clipScript';
 import { hostOf } from '../net/httpCore';
-import { aboutWords, finishBook, ImageTable, Stepper } from './build';
+import { aboutWords, finishBook, ImageTable, LEFT_OUT_MIN, Stepper } from './build';
 import { blockText, isChapterHeading, parseMarkup } from './dom';
 import { parseHtmlPage } from './html';
-import { leaveOutSaved, markChapterHeadings, MIN_STORY_WORDS, type SavedLookup } from './savedText';
+import { fromHeading, leaveOutSaved, markChapterHeadings, MIN_STORY_WORDS, numberHeadings, type SavedLookup } from './savedText';
 import { ImportError, type ImportedBook, type ImportedChapter, type ImportOptions } from './types';
 
 export { MAX_CLIP_CHARS };
@@ -108,12 +108,18 @@ export function stripSiteName(title: string, host: string, siteName?: string): s
   return title.slice(start, end).trim();
 }
 
+/** "Story Chapter 3 - The Name" (nothing between the story and the chapter: WebNovel) → the two. */
+function runOnTitle(title: string): { story: string; chapter: string } | undefined {
+  const m = title.trim().match(/^(\S.*?)\s+((?:chapter|episode)\s+\d{1,5}(?:\s*$|\s*[-–—:|.]\s*\S.*$))/i);
+  return m ? { story: m[1], chapter: m[2].trim() } : undefined;
+}
+
 /** "Story - Chapter 3" → story "Story", chapter "Chapter 3" (either way round); else just the story. */
 export function splitTitle(title: string): { story: string; chapter?: string } {
   const parts = title.split(SEPARATOR);
-  if (parts.length < 2) return { story: title.trim() };
+  if (parts.length < 2) return runOnTitle(title) ?? { story: title.trim() };
   const at = parts.findIndex((p) => isChapterHeading(p, true));
-  if (at < 0) return { story: title.trim() };
+  if (at < 0) return runOnTitle(title) ?? { story: title.trim() };
   // The chapter part runs to the end when it's last ("Story - Chapter 3: The Fall" keeps its subtitle).
   const m = [...title.matchAll(new RegExp(SEPARATOR.source, 'g'))];
   const cut = (i: number) => (i === 0 ? 0 : m[i - 1].index! + m[i - 1][0].length);
@@ -172,6 +178,14 @@ function wordsBefore(lead: string, after: string): number {
 /** A cheap look for "Chapter 2" and the like before the page is searched for headings. */
 const CHAPTER_WORD = />\s*(?:chapter|ch\.?|chap\.?|episode|part)\s*\d/i;
 
+/** A chapter's name from its heading and the page's title: whichever has the number, when both mean the same chapter. */
+function chapterNameOf(lead: string | undefined, title: string | undefined): string | undefined {
+  if (!lead || !title) return lead ?? title;
+  const [a, b] = [clipChapterNumber(lead), clipChapterNumber(title)];
+  // "Broken Chains" under "Chapter 5 - Broken Chains", or "Chapter 5: Broken Chains" made from it: as the site writes it.
+  return b != null && (a == null || a === b) && squash(title).endsWith(squash(lead.replace(/^chapter \d+:\s*/i, ''))) ? title : lead;
+}
+
 /** Whether a page title's chapter part and a saved chapter's title are the same chapter. */
 function sameChapter(a: string | undefined, b: string): boolean {
   if (!a) return false;
@@ -189,9 +203,15 @@ export async function parseClip(html: string, pageUrl: string, opts: ClipOptions
   stepper.check();
   const host = hostOf(pageUrl);
   const images = new ImageTable(() => undefined);
+  const shown = (opts.title?.replace(/\s+/g, ' ').trim() || pageTitle(html)) ?? '';
+  const shownParts = splitTitle(stripSiteName(shown, host, metaSiteName(html)));
+  html = (await numberHeadings(html, shownParts.chapter, clipChapterNumber, stepper.pause)) ?? html;
   const had = opts.saved ? await leaveOutSaved(html, opts.saved, stepper.pause) : undefined;
   const fresh = had && !had.nothingNew ? had : undefined;
   if (fresh) html = fresh.html;
+  // Text under a chapter clipped before: it starts at its heading, not at the boxes under the last one.
+  const opening = fresh || opts.part ? await fromHeading(html, stepper.pause) : undefined;
+  if (opening) html = opening.html;
   if (CHAPTER_WORD.test(html)) html = (await markChapterHeadings(html, clipChapterNumber, stepper.pause)) ?? html;
   const draft = await parseHtmlPage(html, stepper, images);
   draft.chapters = draft.chapters.map(textOnly);
@@ -206,23 +226,25 @@ export async function parseClip(html: string, pageUrl: string, opts: ClipOptions
 
   const last = fresh?.chapters[fresh.chapters.length - 1];
   const part = opts.part ?? (last ? { story: '', url: last.url } : undefined);
-  const shown = (opts.title?.replace(/\s+/g, ' ').trim() || pageTitle(html)) ?? '';
   // Text added to the page while its title stayed: the title is the chapter before's.
-  const shownParts = splitTitle(stripSiteName(shown, host, metaSiteName(html)));
   const stale =
     (!!part && shown === (part.pageTitle ?? '').replace(/\s+/g, ' ').trim()) ||
     !!fresh?.chapters.some((c) => sameChapter(shownParts.chapter, c.title));
   const raw = stale ? '' : shown;
   const named = stale ? { story: '', chapter: undefined } : shownParts;
-  const lead = fresh ? leadHeading(fresh.after, true) : part ? leadHeading(html) : undefined;
+  // A heading without a number ("Broken Chains") starts a chapter only when the title or the address moved on
+  // with it: "You may also like" is one too.
+  const movedOn = !stale || (!!part?.url && cleanClipUrl(pageUrl) !== part.url);
+  const lead = (fresh ? leadHeading(fresh.after, true) : part ? leadHeading(html) : undefined) ?? (movedOn ? opening?.heading : undefined);
   const heading = lead ?? (stale ? '' : draft.title.trim());
   // A one-chapter page is titled from the page: its chapter part, else its heading, else the story.
   if (book.chapters.length === 1) {
-    const fromHeading = heading && heading !== raw && heading !== named.story ? heading : undefined;
-    book.chapters[0] = { ...book.chapters[0], title: lead ?? named.chapter ?? fromHeading ?? (named.story || book.chapters[0].title) };
+    const fromPage = heading && heading !== raw && heading !== named.story ? heading : undefined;
+    book.chapters[0] = { ...book.chapters[0], title: chapterNameOf(lead, named.chapter) ?? fromPage ?? (named.story || book.chapters[0].title) };
   }
   book.title = (stale ? part?.story || (shownParts.chapter ? shownParts.story : '') : named.story) || book.title || host;
   if (opts.capped) book.warnings.push('This page is very long, so FicShelf didn’t check all of it for hidden text: some of it may be included.');
+  if (opening && opening.words >= LEFT_OUT_MIN) book.warnings.push(`Left out what stood before the chapter’s heading (${aboutWords(opening.words)}): most likely the boxes under the chapter before.`);
   const rest = fresh && lead ? wordsBefore(lead, fresh.after) : 0;
   if (rest >= MIN_STORY_WORDS) book.warnings.push(`This may open with the rest of “${last!.title}” (${aboutWords(rest)}), which hadn’t all loaded when it was clipped.`);
   const url = cleanClipUrl(pageUrl);

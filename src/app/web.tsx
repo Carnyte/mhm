@@ -277,6 +277,11 @@ export default function WebScreen() {
         return;
       }
       const r = await waitForNextChapter(pageApi, { url: p.url, fp: p.fp }, { now: Date.now, sleep });
+      // The next chapter came in under this one: go to it, and the next tap takes only that.
+      if (r === 'loaded' && here.current.url === p.url) {
+        const below = await pageApi.readOn(true);
+        if (below.grown) readOn.current = { url: p.url, title: p.title ?? below.from.title };
+      }
       if (r === 'moved') toast(MESSAGES.moved);
       else if (r === 'timeout' && !(await goOnByScrolling())) toast(MESSAGES.notLoaded, 'error');
     } catch (e) {

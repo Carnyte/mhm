@@ -49,6 +49,7 @@ export const MESSAGES = {
 /** What the Next script says about the page (src/net/nextScript.ts NextMessage). */
 export interface PageProbe {
   url: string;
+  title?: string;
   found: boolean;
   disabled?: boolean;
   fp: string;
@@ -83,8 +84,8 @@ export interface AutoClipPage {
   press(): Promise<PageProbe>;
   /** The capture script + parseClip; throws an ImportError with code 'empty' for a page without text. */
   capture(part?: CaptureAsk, saved?: SavedLookup): Promise<Captured>;
-  /** Scrolls to the end, for readers without a Next that load the following chapter into the same page. */
-  readOn?(): Promise<ReadOn>;
+  /** `below`: only goes to text already there under what was read. Else scrolls to the end, for readers without a Next that load the following chapter into the same page. */
+  readOn?(below?: boolean): Promise<ReadOn>;
 }
 
 /** The story a run adds to, as it is now in the library. */
@@ -206,7 +207,7 @@ export class AutoClip {
   private lastLoadAt = 0;
   private dwell = 0;
   /** After a press: the page before it, and until when the next chapter may still appear. */
-  private before?: { url: string; fp: string };
+  private before?: { url: string; title?: string; fp: string };
   private deadline = 0;
   /** The last saved chapter: its page address, its text's opening, its chapter number. */
   private prevUrl?: string;
@@ -226,6 +227,8 @@ export class AutoClip {
   /** New text appeared by scrolling (and where): the next capture takes only that. */
   private added?: { same: boolean; from: { url: string; title?: string } };
   private pieces = 0;
+  /** Next puts the following chapter on this page: it stays the way on (scrolling to the end would be a detour). */
+  private nextAdds = false;
   /** Captures in a row that held nothing but saved chapters. */
   private repeats = 0;
 
@@ -561,7 +564,7 @@ export class AutoClip {
       this.repeats = 0;
       return this.block(MESSAGES.notLoaded);
     }
-    if (this.added) this.scrolls = true;
+    if (this.added) this.scrolls = !this.nextAdds;
     this.added = undefined;
     this.prevUrl = url;
     this.step = 'press';
@@ -589,7 +592,7 @@ export class AutoClip {
         return false;
       }
       this.added = undefined;
-      this.scrolls = true;
+      this.scrolls = !this.nextAdds;
       return false;
     }
     const numberOf = (i: number) => clipChapterNumber(book.chapters[i]?.title);
@@ -602,7 +605,7 @@ export class AutoClip {
         if (!book.chapters.length) {
           // Clipped before (a page opened again further up): on to the next.
           this.added = undefined;
-          this.scrolls = true;
+          this.scrolls = !this.nextAdds;
           this.step = 'press';
           return false;
         }
@@ -613,7 +616,7 @@ export class AutoClip {
         return false;
       }
     }
-    this.scrolls = true;
+    this.scrolls = !this.nextAdds;
     return true;
   }
 
@@ -683,10 +686,32 @@ export class AutoClip {
     }
     this.lastLoadAt = this.deps.now();
     this.dwell = 0;
-    this.before = { url: probe.url, fp: probe.fp };
+    this.before = { url: probe.url, title: probe.title, fp: probe.fp };
     this.deadline = this.deps.now() + NEXT_WAIT_MS;
     this.step = 'capture';
     await this.waitForNext();
+  }
+
+  /**
+   * New text at the same address: a reader that swaps chapters in place, or one that put the next chapter under this
+   * one. Then the page goes to it, as a reader would, so the address and title follow; the capture takes only what's new.
+   */
+  private async toBelow() {
+    const { page } = this.deps;
+    const before = this.before;
+    if (!page.readOn || !before) return;
+    let r: ReadOn;
+    try {
+      r = await page.readOn(true);
+    } catch {
+      return; // The capture leaves out what's saved anyway.
+    }
+    await this.checkpoint();
+    if (!r.grown) return;
+    this.lastLoadAt = this.deps.now();
+    this.before = undefined;
+    this.nextAdds = true;
+    this.added = { same: r.same, from: { url: cleanClipUrl(before.url), title: before.title ?? r.from.title } };
   }
 
   /** Next did nothing: before giving up, whether the page goes on by scrolling. */
@@ -711,7 +736,8 @@ export class AutoClip {
       if (st.url !== before.url) return;
       try {
         const p = await page.probe();
-        if (p.url !== before.url || p.fp !== before.fp) return;
+        if (p.url !== before.url) return;
+        if (p.fp !== before.fp) return this.toBelow();
       } catch {
         // A page between documents doesn't answer: look again.
       }

@@ -81,6 +81,8 @@ export function clipScript(nonce: string, maxChars: number = MAX_CLIP_CHARS, tim
     // display:contents has no box of its own (checkVisibility says hidden) but its children show.
     if (cs.display === 'contents') return false;
     if (hiddenByStyle(cs)) return !(cs.display !== 'none' && cs.opacity !== '0' && showsSomething(el));
+    // A line only screen readers get (a pixel big, clipped): not on the page for anyone looking at it.
+    if (cs.position === 'absolute' && cs.overflow !== 'visible' && (parseFloat(cs.width) <= 1 || parseFloat(cs.height) <= 1)) return true;
     // A closed <details> hides its text from checkVisibility, but it's the reader's to open: keep it.
     if (el.checkVisibility && !(el.closest && el.closest('details:not([open])'))) {
       return !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });

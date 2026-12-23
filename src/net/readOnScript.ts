@@ -35,6 +35,11 @@ export interface ReadOnMessage {
 }
 
 export interface ReadOnTiming {
+  /**
+   * Only go to text that's there already, under text that was read (a Next that puts the chapter below). Nothing is scrolled
+   * for; with the text before it gone (a reader that swaps chapters in place) it says there's nothing.
+   */
+  below?: boolean;
   /** Between two looks at the page (ms). */
   tickMs?: number;
   /** At the end of the page, how long new text may take (ms). */
@@ -62,6 +67,7 @@ export function readOnScript(nonce: string, timing: ReadOnTiming = {}): string {
     end: timing.endMs ?? 9000,
     quiet: timing.quietMs ?? 1200,
     max: timing.maxMs ?? READ_ON_MAX_MS,
+    below: !!timing.below,
   };
   return `(function () {
   var C = ${JSON.stringify(cfg)};
@@ -158,13 +164,15 @@ export function readOnScript(nonce: string, timing: ReadOnTiming = {}): string {
     var finish = function (grown, found) {
       clearInterval(timer);
       var same = false;
-      if (found) texts(found.el, function (n) { if (wasRead(n)) same = true; });
+      // In the same place as text before it: not for one line both have (a chapter may open with the last one's end).
+      if (found) { var old = 0; texts(found.el, function (n) { if (wasRead(n)) old += words(n.data); }); same = old >= C.min; }
       post({ grown: grown, same: same, words: found ? found.words : 0, screens: Math.round(height() / view()), box: !!box });
     };
+    var kept = !!main && main.words >= C.min && !hidden(main.first);
     var timer = setInterval(function () {
       try {
         var now = Date.now();
-        var found = most(false);
+        var found = C.below && !kept ? null : most(false);
         if (found) {
           if (!shown) { shown = true; if (found.first.scrollIntoView) found.first.scrollIntoView({ block: 'start' }); }
           if (found.words !== got) { got = found.words; since = now; }
@@ -172,6 +180,7 @@ export function readOnScript(nonce: string, timing: ReadOnTiming = {}): string {
           return;
         }
         if (now - started >= C.max) return finish(false, null);
+        if (C.below) { if (!kept || now - started >= 1500) finish(false, null); return; }
         var left = height() - view() - top();
         if (left > 4) {
           // A screen at a time; a very long chapter in bigger steps, so it ends in reasonable time.

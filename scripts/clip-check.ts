@@ -145,6 +145,42 @@ add(); if (kind === 'box') { add(); }
 (kind === 'box' ? box : window).addEventListener('scroll', check);
 </script></body></html>`;
 
+/**
+ * Built like m.webnovel.com as seen on 2026-12-23 (its shapes, our text): the title is "Story Chapter N - Name - Site"
+ * with nothing between the story and the chapter, headings have no number, Next is a link that puts the
+ * following chapter under this one without moving there, the address and title follow only on scrolling, boxes with a
+ * comment count and an app advert come in late between chapters, a chapter opens with the last line of the one before,
+ * and a screen-reader line repeats the title. Chapters 3 to 7; there's no Next at the last.
+ */
+const underPage = () => `<!DOCTYPE html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Paper Lanterns Chapter 3 - Third - Example Reads</title><meta property="og:site_name" content="Example Reads">
+<style>body { margin: 0 } p { font-size: 18px; line-height: 1.7 }</style></head><body><div id="root"><div class="top"><button>open app</button></div><div class="pr" id="list"></div><a class="next_chapter_wrap" id="next" href="/under/4">NEXT CHAPTER</a></div>
+<p role="alert" id="say" style="border:0;clip:rect(0px,0px,0px,0px);height:1px;margin:-1px;overflow:hidden;padding:0;position:absolute;width:1px;white-space:nowrap">Paper Lanterns Chapter 3 - Third - Example Reads</p>
+<script>
+var lorem = ${JSON.stringify(LOREM)}, NAMES = ['', '', '', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh'], n = 2, list = document.getElementById('list'), next = document.getElementById('next');
+function line(i) { return '<p>[You have found the lantern of chapter ' + i + ' at the end of the road.]</p>'; }
+function add() {
+  n++;
+  var h = ''; for (var k = 0; k < 14; k++) h += '<p>L' + n + ' paragraph ' + k + ' ' + lorem + '. ' + lorem + '.</p>';
+  var d = document.createElement('div'); d.className = 'chap'; d.setAttribute('data-n', n);
+  d.innerHTML = '<div class="lazy"></div><div class="title_container"><h1 class="chapter_title">' + NAMES[n] + '</h1></div><div class="content" id="content-' + n + '">' + (n > 3 ? line(n - 1) : '') + h + line(n) + '</div><div class="lazy end"></div>';
+  list.appendChild(d);
+  next.setAttribute('href', '/under/' + (n + 1));
+  if (n >= 7) next.remove();
+}
+next.addEventListener('click', function (e) { e.preventDefault(); setTimeout(add, 300); });
+addEventListener('scroll', function () {
+  var cur = 3;
+  document.querySelectorAll('.chap').forEach(function (d) {
+    var r = d.getBoundingClientRect();
+    if (r.top < innerHeight / 2) cur = d.getAttribute('data-n');
+    var e = d.querySelector('.end');
+    if (r.bottom < innerHeight * 2 && !e.textContent) e.innerHTML = '<div class="wrapper"><a title="comments" href="#c"><span>354</span><span>Comments</span></a></div><div class="author"><p>Download the app for greater interaction!</p><p>You can talk to the writer there and support the story too.</p><p>PenName</p></div>';
+  });
+  if (location.pathname !== '/under/' + cur) { history.replaceState(null, '', '/under/' + cur); document.title = 'Paper Lanterns Chapter ' + cur + ' - ' + NAMES[cur] + ' - Example Reads'; document.getElementById('say').textContent = document.title; }
+});
+add();
+</script></body></html>`;
+
 /** The runner on a real page: the app's scripts injected as web.tsx does, saving into memory. */
 async function runOn(ctx: BrowserContext, url: string, count: number, background = false, resume?: { chapters: number; lastTitle: string }): Promise<{ status: AutoClipStatus; saved: string[]; text: string[]; urls: string[] }> {
   const page: Page = await ctx.newPage();
@@ -196,6 +232,7 @@ async function runOn(ctx: BrowserContext, url: string, count: number, background
         return key;
       },
       findClipped: () => undefined,
+      saved: () => async (back) => (back >= saved.length ? undefined : { title: saved[saved.length - 1 - back].split(' / ')[1], html: text[text.length - 1 - back], url: urls[urls.length - 1 - back] }),
       extend: async (_k, book) => {
         text[text.length - 1] += book.chapters.map((c) => c.html).join('');
       },
@@ -323,13 +360,13 @@ async function main() {
       const u = new URL(route.request().url());
       const m = u.pathname.match(/^\/(s|cf)\/(\d+)$/);
       const scroll = u.hostname === 'scroll.example.test' ? (u.pathname === '/box' ? 'box' : u.pathname === '/scroll/1' ? 'address' : null) : null;
-      const body = scroll ? scrollPage(scroll) : u.hostname === 'spa.example.test' && u.pathname === '/viewer' ? SPA : m ? (m[1] === 's' ? staticPage(Number(m[2]), 3) : cfPage(Number(m[2]))) : null;
+      const body = u.hostname === 'under.example.test' && u.pathname === '/under/3' ? underPage() : scroll ? scrollPage(scroll) : u.hostname === 'spa.example.test' && u.pathname === '/viewer' ? SPA : m ? (m[1] === 's' ? staticPage(Number(m[2]), 3) : cfPage(Number(m[2]))) : null;
       return body ? route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body }) : route.fulfill({ status: 404, body: 'not here' });
     });
       return sites;
     };
     // Each on a page of its own, side by side (the scrolling ones wait for real).
-    const [spa, plain, capped, cf, bgSpa, bgPlain, scr, fg, boxed, again] = await Promise.all([
+    const [spa, plain, capped, cf, bgSpa, bgPlain, scr, fg, boxed, again, under] = await Promise.all([
       runOn(await newSites(), 'https://spa.example.test/viewer', 10),
       runOn(await newSites(), 'https://static.example.test/s/1', 10),
       runOn(await newSites(), 'https://static.example.test/s/1', 2),
@@ -340,6 +377,7 @@ async function main() {
       runOn(await newSites(), 'https://scroll.example.test/scroll/1', 2),
       runOn(await newSites(), 'https://scroll.example.test/box', 2000, true),
       runOn(await newSites(), 'https://scroll.example.test/box', 2000, true, { chapters: 2, lastTitle: 'Chapter 2: Second' }),
+      runOn(await newSites(), 'https://under.example.test/under/3', 2000, true),
     ]);
     check('SPA reader: 3 chapters saved in order', spa.saved.join(' | ') === 'Glass Orchard / Chapter 1 | Glass Orchard / Chapter 2 | Glass Orchard / Chapter 3', spa.saved.join(' | '));
     check('SPA reader: stops at the locked episode', spa.status.state === 'paused' && spa.status.message === MESSAGES.locked, JSON.stringify({ state: spa.status.state, message: 'message' in spa.status ? spa.status.message : '' }));
@@ -360,6 +398,13 @@ async function main() {
     check('one address, chapters in pieces: 3 whole chapters', boxed.saved.join(' | ') === L3 && whole(boxed), `${boxed.saved.join(' | ')}; ${boxed.text.map((t) => t.length).join(',')}`);
     check('one address: recommendations aren’t a chapter, the run ends', boxed.status.state === 'finished' && said(boxed).startsWith(MESSAGES.last) && !boxed.text.join('').includes('JUNK'), said(boxed));
     check('one address, opened again: chapters saved before are passed over', again.saved.join(' | ') === 'Checked story / Chapter 3: Third' && whole(again, 3), again.saved.join(' | '));
+
+    const names = ['Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh'];
+    check('Next puts it below: every chapter under its own name and number', under.saved.join(' | ') === names.map((x, i) => `Paper Lanterns / Chapter ${i + 3} - ${x}`).join(' | '), under.saved.join(' | '));
+    check('Next puts it below: each chapter whole, nothing twice', whole(under, 3), under.text.map((t) => t.length).join(','));
+    check('Next puts it below: each with its own address', under.urls.join(' ') === [3, 4, 5, 6, 7].map((k) => `https://under.example.test/under/${k}`).join(' '), under.urls.join(' '));
+    check('Next puts it below: no comment counts, adverts or screen-reader lines', !/354|Download the app|PenName|Example Reads/.test(under.text.join('')), under.text.map((t) => t.slice(0, 80)).join(' | '));
+    check('Next puts it below: ends at the last chapter', under.status.state === 'finished' && said(under).startsWith(MESSAGES.last), said(under));
 
     const hands = await Promise.all(
       ['scroll/1', 'box'].flatMap((path) => [false, true].map(async (redraw) => ({ name: `${path}${redraw ? ', text drawn anew' : ''}`, ...(await byHand(await newSites(), `https://scroll.example.test/${path}`, redraw)) }))),
