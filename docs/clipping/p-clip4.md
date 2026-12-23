@@ -60,4 +60,4 @@ Some sites' terms don't allow copying: the user's call.
 - [ ] G-A2 On a site that can't be clipped, the message says why.
 
 ## Open
-Links from the user: one free chapter per site, with 10 free ones after it (Novelpia first).
+Links from the user: one free chapter per site, with 10 free ones after it. They said the Novelpia one comes next session (2026-12-23).
