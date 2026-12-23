@@ -4,7 +4,7 @@
 > Rewrite this file at every wrap-up (`AGENT_ROOT.md`, Session Wrap-Up Protocol).
 
 **Updated**: 2026-12-23 · **Branch**: `claude/ficshelf-fanfiction-app` (repo root = the app)
-**Last code commit**: "Find a story on another site and bring your place along". Everything is pushed; nothing is
+**Last code commit**: "Add reading stats, search inside stories and a backup reminder". Everything is pushed; nothing is
 half-done. **Everything since `a2e4ef2` isn't on the phone yet and
 needs a prebuild** (`app.json`: the `.ficshelf` file type). The user wants the install later ("let's keep building", 2026-12-23).
 
@@ -12,14 +12,15 @@ needs a prebuild** (`app.json`: the `.ficshelf` file type). The user wants the i
 - **On the phone**: a Release build at `a2e4ef2` (2026-12-22), installed over the old copy; it opens and keeps
   running. The free profile runs out about **2026-12-28**: the app then stops opening until it's reinstalled
   (library kept, as long as the app isn't deleted).
-- **Checks at the last code commit**: tsc clean · jest 91 suites, 1502 passed, no todo · import
+- **Checks at the last code commit**: tsc clean · jest 94 suites, 1523 passed, no todo · import
   corpus 305 · lint clean (`check-keys: ok`) · iOS export bundles (~5.5 MB hbc) · clip-check 55/55 ·
   expo-doctor 21/21 (last run 2026-10-27).
 - **Built 2026-12-21 / 22, none of it tried by the user yet** (tests, synthetic pages, headless Chromium):
 
 | What | Commit | Details |
 |---|---|---|
-| Find on another site; new chapters by day (not on the phone yet) | last two code commits | `docs/polish_extras.md` POL-2, 6 |
+| Reading stats; search inside stories; backup reminder (not on the phone yet) | last code commit | `docs/polish_extras.md` POL-9..11 |
+| Find on another site; new chapters by day (not on the phone yet) | `61ddafa`, `ba5e238` | `docs/polish_extras.md` POL-2, 6 |
 | Full backup and restore (not on the phone yet) | `c98c361` | `docs/import.md` §9 IMPX-2 |
 | Clipping leaves out chapters the story has | `a2e4ef2` | `docs/clipping/README.md` §4c, end |
 | Clipping reads on by scrolling where a site has no Next | `b7baaa3` | `docs/clipping/README.md` §4c |
@@ -50,7 +51,8 @@ needs a prebuild** (`app.json`: the `.ficshelf` file type). The user wants the i
 ## If the user just says "continue" or "keep building"
 - Phone results come first. Then ask which to build (AskUserQuestion, recommended first; they picked several
   at once last time): clean-up migration (POL-5: after they have a full backup), explicit react-test-renderer
-  (POL-7: changes packages, so `npm install` on the Mac). The list is nearly used up: suggest new ideas too.
+  (POL-7: changes packages, so `npm install` on the Mac). The list is used up: a lot is built and untried, so press for the install
+  and their report before adding more.
 - Wattpad (P4 / P7) stays on hold until they say clipping is perfect. FicHub, the share extension and Novelpia
   only on request.
 

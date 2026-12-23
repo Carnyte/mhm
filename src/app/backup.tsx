@@ -97,7 +97,7 @@ export default function BackupScreen() {
         title="In the backup"
         footer="Stories from FanFiction.net and AO3 can be downloaded again, so their text is left out unless you switch it on. If a site has deleted a story you downloaded, its text is always included. Your logins and settings are never in the file."
       >
-        <Row title="Stories in your library" subtitle="With progress, bookmarks, collections and drafts" value={formatFull(all.length)} />
+        <Row title="Stories in your library" subtitle="With progress, bookmarks, collections, drafts and reading stats" value={formatFull(all.length)} />
         <Row title="Imported and clipped stories" subtitle={`Whole, with their text, pictures and original files${clipped ? ` (${formatFull(clipped)} clipped)` : ''}`} value={formatFull(own.length)} />
         <Row
           title="Downloaded stories too"

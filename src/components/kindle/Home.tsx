@@ -14,9 +14,10 @@ import { useClipJobs, type ClipJob } from '../../features/clipJobs';
 import { pickStoryFiles } from '../../features/importPicker';
 import { compareKeys } from '../../sources/keys';
 import { infoFromLibrary } from '../../sources/meta';
+import { notNow, shouldRemind, useBackupNote } from '../../state/lastBackup';
 import { newChapterCount, readingSpot, useLibrary, type LibraryStory } from '../../state/library';
 import { useTheme } from '../../theme';
-import { readingTime } from '../../utils/format';
+import { pluralize, readingTime } from '../../utils/format';
 import { Cover } from '../Cover';
 import { GeneratedCover } from '../GeneratedCover';
 import { Button, ProgressBar, T } from '../ui';
@@ -45,6 +46,9 @@ export function KindleHome() {
       .slice(0, 12);
     return { current, fresh, recent, count: shelf.length };
   }, [storiesMap]);
+  const note = useBackupNote();
+  const [now] = useState(Date.now);
+  const unsaved = useMemo(() => shouldRemind(Object.values(storiesMap), note, now), [storiesMap, note, now]);
   const clipping = jobs.filter((j) => ACTIVE.includes(j.state));
 
   return (
@@ -87,8 +91,29 @@ export function KindleHome() {
         </>
       )}
 
+      {unsaved > 0 && <BackupCard count={unsaved} />}
+
       {count === 0 && clipping.length === 0 && <Welcome />}
     </ScrollView>
+  );
+}
+
+/** Imported and clipped stories exist only here: now and then, a word about keeping a copy. */
+function BackupCard({ count }: { count: number }) {
+  const c = useTheme();
+  return (
+    <View style={[styles.backup, { backgroundColor: c.card }]}>
+      <T size={16} weight="600">
+        Keep a copy of your stories
+      </T>
+      <T size={14} muted style={{ lineHeight: 20 }}>
+        {pluralize(count, 'imported or clipped story exists', 'imported or clipped stories exist')} only on this phone. A backup keeps {count === 1 ? 'it' : 'them'} safe if the app is ever deleted.
+      </T>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+        <Button small title="Back up" icon="archive-outline" onPress={() => router.push('/backup')} />
+        <Button small kind="ghost" title="Not now" onPress={() => notNow()} />
+      </View>
+    </View>
   );
 }
 
@@ -274,6 +299,7 @@ function Welcome() {
 }
 
 const styles = StyleSheet.create({
+  backup: { marginHorizontal: 16, marginTop: 24, borderRadius: 16, padding: 16, gap: 6 },
   topbar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 6, minHeight: 52 },
   iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   hero: { marginHorizontal: 16, marginTop: 4, padding: 18, borderRadius: 18, flexDirection: 'row', gap: 16 },

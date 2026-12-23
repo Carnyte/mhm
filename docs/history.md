@@ -120,6 +120,7 @@ every open question with its default. The user's next install is T2 (prebuild) b
 | 2026-12-22 | a2e4ef2 | "when trying to clip the 2nd chapter after already clipping chap 1, it repeats the same content": what the story has already is left out of every clip |
 | 2026-12-23 | c98c361 | "keep working", then asked with options: the user chose "Full backup" (IMPX-2); WebNovel "Haven't tried yet" |
 | 2026-12-23 | — | Installing the backup: "That is for later let's keep building". Claude went on with POL-6 and POL-2 from the list the user had seen; POL-5 left out (changes stored data: back up first) |
+| 2026-12-23 | — | "Keep building" after three ideas were offered (stats, search inside the library, backup reminders): Claude built all three (POL-9..11) |
 
 ---
 

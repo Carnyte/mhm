@@ -30,6 +30,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import TabsLayout, { hiddenTabRoute, TABS } from '../src/app/(tabs)/_layout';
 import { KindleHome } from '../src/components/kindle/Home';
 import { clipJobsStore } from '../src/features/clipJobs';
+import { backupNote } from '../src/state/lastBackup';
 import { libraryStore, readingSpot, type LibraryStory } from '../src/state/library';
 import { updateSettings } from '../src/state/settings';
 import { WORDS_PER_MINUTE } from '../src/ffn/constants';
@@ -94,6 +95,18 @@ describe('tabs', () => {
 
 describe('Home', () => {
   beforeEach(() => act(() => updateSettings({ look: 'kindle' })));
+
+  it('mentions a backup when clipped or imported stories exist only here, until “Not now”', () => {
+    const file = (id: string) => story(id, id, { local: { kind: 'txt', importedAt: NOW - 1000 } as never });
+    act(() => backupNote.set({}));
+    setStories([file('a'), file('b')]);
+    render(<KindleHome />);
+    expect(texts()).not.toContain('Keep a copy of your stories');
+    setStories([file('a'), file('b'), file('c')]);
+    expect(texts()).toContain('Keep a copy of your stories');
+    act(() => tree.root.findAll((n) => n.props.title === 'Not now' && !!n.props.onPress)[0].props.onPress());
+    expect(texts()).not.toContain('Keep a copy of your stories');
+  });
 
   it('opens on the story read last, with its chapter, place and time left', () => {
     setStories([

@@ -1,5 +1,5 @@
 // The full backup: one .ficshelf file with the library's lists (stories, progress, bookmarks, collections,
-// authors, drafts) and the text of the stories that exist nowhere else: imported and clipped ones, files
+// authors, drafts, reading stats) and the text of the stories that exist nowhere else: imported and clipped ones, files
 // linked to a site's story, and downloads of stories their site has deleted. Other downloads on request.
 //
 // It's a zip, so its text can be got at without FicShelf:
@@ -26,6 +26,8 @@ import { listZipFile, readFileEntry, type ByteSource, type ZipEntry } from '../i
 import { ZipWriter } from '../import/zipWrite';
 import { sourceOfKey, type StoryKey } from '../sources/keys';
 import { exportBackup, FULL_BACKUP_VERSION, importBackup, libraryStore, type BackupFile, type LibraryStory } from '../state/library';
+import { backupNote, noteBackup } from '../state/lastBackup';
+import { mergeStats, statsStore } from '../state/stats';
 import { importDirName, importDirPath, putStoryFile, removeImportFiles, storyFileRef, storyFiles, writing } from './importFiles';
 import { pictureFiles, putPicture } from './pictures';
 
@@ -36,6 +38,8 @@ interface FullBackupFile extends BackupFile {
   texts: Record<string, { n: number; id?: string }[]>;
   files: Record<string, string[]>;
   pictures: Record<string, string[]>;
+  /** Reading stats by day (src/state/stats.ts). */
+  stats?: unknown;
 }
 
 /** Limits on what one part of a backup may unpack to. */
@@ -97,6 +101,7 @@ const isPacked = (name: string) => !/\.(?:html|txt|md)$/i.test(name);
 
 /** Writes a full backup into the app's cache, to be handed to the share sheet. */
 export async function makeFullBackup(o: { downloads?: boolean; onProgress?: Progress; signal?: AbortSignal } = {}): Promise<MadeBackup> {
+  const began = Date.now();
   const stories = storiesWithText(!!o.downloads);
   const need = await backupBytes(stories);
   if (Paths.availableDiskSpace < need + SPARE) throw new Error('There isn’t enough free space on this phone to make the backup.');
@@ -156,10 +161,11 @@ export async function makeFullBackup(o: { downloads?: boolean; onProgress?: Prog
       // The record as it was when the backup began, which is what its chapters above are.
       withText.set(s.key, { ...s, downloadedChapters: saved.map((c) => c.n) });
     }
-    const list = { ...exportBackup(withText), texts, files, pictures } as FullBackupFile;
+    const list = { ...exportBackup(withText), texts, files, pictures, stats: statsStore.get() } as FullBackupFile;
     await zip.addAsync('backup.json', JSON.stringify(list), false, pause);
     zip.finish();
     ok = true;
+    noteBackup(began);
     return { uri: file.uri, name, bytes: zip.length, stories: list.stories.length, withText: withText.size, chapters, left };
   } finally {
     handle.close();
@@ -307,6 +313,9 @@ async function restoreFull(a: Archive, onProgress?: Progress): Promise<Restored>
       await pause();
     }
     const stories = importBackup(a.data, restored);
+    mergeStats(a.data.stats);
+    // What came out of a backup is in one.
+    if (typeof a.data.exportedAt === 'number' && a.data.exportedAt <= Date.now() && a.data.exportedAt > (backupNote.get().at ?? 0)) noteBackup(a.data.exportedAt);
     invalidate('story:');
     return { stories, added: restored.size, failed };
   } finally {

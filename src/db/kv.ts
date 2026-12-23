@@ -252,6 +252,22 @@ export const chapterStore = {
     const rows = await open().getAllAsync<{ story_key: string }>('SELECT DISTINCT story_key FROM chapter_text WHERE story_key LIKE ? ESCAPE ?', like(prefix), '\\');
     return rows.map((r) => r.story_key as StoryKey);
   },
+  /**
+   * Saved chapters whose HTML is LIKE `pattern` (escape character \\; ASCII letters match in either case), in
+   * story and chapter order from after `after`, at most `limit`.
+   */
+  async findLike(pattern: string, after: { key: string; number: number } | undefined, limit: number): Promise<{ key: StoryKey; number: number; html: string }[]> {
+    const rows = await open().getAllAsync<{ story_key: string; number: number; html: string }>(
+      "SELECT story_key, number, html FROM chapter_text WHERE (story_key > ? OR (story_key = ? AND number > ?)) AND story_key NOT LIKE '%#staging' AND html LIKE ? ESCAPE ? ORDER BY story_key, number LIMIT ?",
+      after?.key ?? '',
+      after?.key ?? '',
+      after?.number ?? 0,
+      pattern,
+      '\\',
+      limit,
+    );
+    return rows.map((r) => ({ key: r.story_key as StoryKey, number: r.number, html: r.html }));
+  },
   /** Drops replacements that never finished (the app was closed mid-import). */
   async removeStaging(): Promise<void> {
     if (!kv.writable) return;

@@ -24,6 +24,7 @@ import { clearImageCache } from '../net/images';
 import { clearHistory, useLibrary } from '../state/library';
 import { useBridgeStatus, useSession } from '../state/session';
 import { clipSettings, LOOK_LABELS, lookOf, setFandomHidden, updateReader, updateSettings, updateSource, useSettings, type Look } from '../state/settings';
+import { clearStats } from '../state/stats';
 import { useTheme } from '../theme';
 import { formatBytes, relativeMs } from '../utils/format';
 
@@ -310,7 +311,10 @@ export default function SettingsScreen() {
             toast('Cache cleared');
           }}
         />
-        <Row icon="time-outline" title="Clear reading history" destructive onPress={() => confirm('Clear reading history?', 'Your progress in every story will be forgotten.', clearHistory)} />
+        <Row icon="time-outline" title="Clear reading history" destructive onPress={() => confirm('Clear reading history?', 'Your progress in every story and your reading stats will be forgotten.', () => {
+          clearHistory();
+          clearStats();
+        })} />
         <Row
           icon="trash-outline"
           title="Delete all downloads"

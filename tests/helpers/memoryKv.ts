@@ -51,6 +51,13 @@ export function kvModule() {
       },
       storyKeys: async (prefix: string) => [...new Set([...chapterRows.keys()].filter((k) => k.startsWith(prefix)).map((k) => k.slice(0, k.lastIndexOf('#'))))],
       removeStaging: async () => {},
+      // Without the pattern: whoever asks looks at the text again anyway (the pattern itself runs on real SQLite in kv-sqlite.test).
+      findLike: async (_pattern: string, after: { key: string; number: number } | undefined, limit: number) =>
+        [...chapterRows]
+          .map(([k, r]) => ({ key: k.slice(0, k.lastIndexOf('#')), number: Number(k.slice(k.lastIndexOf('#') + 1)), html: r.html }))
+          .filter((r) => !after || r.key > after.key || (r.key === after.key && r.number > after.number))
+          .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.number - b.number))
+          .slice(0, limit),
       list: async (key: string) => chapterNumbers(key),
       remove: async (key: string) => {
         for (const n of chapterNumbers(key)) chapterRows.delete(`${key}#${n}`);

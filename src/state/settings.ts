@@ -124,6 +124,8 @@ export interface AppSettings {
   /** When each site's stories were last all checked: automatic checks are due per site. */
   lastUpdateCheckBySource?: Partial<Record<SourceId, number>>;
   onboarded?: boolean;
+  /** Reading stats (src/state/stats.ts); on unless switched off. */
+  keepStats?: boolean;
   /** The site whose Browse home / search form is showing (when more than one is on). */
   browseSource?: SourceId;
   /** Search: one site, or every site at once. */

@@ -61,6 +61,9 @@
 
 **Pictures and creators' styles**: `src/features/pictures.ts` (`savePictures`, `savedPictures`, `swapPictures`, `sweepPictures`), `src/reader/creatorStyle.ts` (`creatorCss`: rebuilds untrusted CSS), `src/sources/ao3/skins.ts`; `SourceUi.creatorStyle`, `Source.forgetDownload`.
 
+**Reading stats**: `src/state/stats.ts` (`ReadingMeter` in the reader, `measureListening` on `playerStore`, `summarize`), `src/app/stats.tsx`; `onChapterFinished` (library).
+**Search inside stories**: `src/features/textSearch.ts`, `src/app/find-text.tsx`, `chapterStore.findLike`; the reader's `find` parameter.
+**Backup reminder**: `src/state/lastBackup.ts` (Home card, More row).
 **Find on another site**: `src/sources/sameStory.ts` (pure: `searchWords`, `likeness`, `matchChapters`), `src/features/elsewhere.ts` (`otherSites`, `searchSite`, `planMove`, `bringPlace`), `src/app/elsewhere.tsx`; `copyStoryExtras` (library), `copyListenPosition` (player).
 **Full backup**: `src/features/fullBackup.ts` (`makeFullBackup`, `openBackup`, `cleanChapter`), screens `src/app/backup.tsx`, `src/app/restore.tsx`; zips on disk: `ZipWriter` with a `sink`, `listZipFile` / `readFileEntry` (`src/import/zip.ts`); lists: `exportBackup` / `importBackup` (`src/state/library.ts`).
 **EPUB export**: `src/import/exportEpub.ts` (`writeEpub`, `chapterBody`), `src/import/zipWrite.ts` (`ZipWriter`), `src/features/exportStory.ts`.

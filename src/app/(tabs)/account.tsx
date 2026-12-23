@@ -110,6 +110,8 @@ export default function AccountScreen() {
       <Section title="On this device">
         <Row icon="bookmarks-outline" title="Bookmarks" value={bookmarks ? String(bookmarks) : undefined} onPress={() => router.push('/bookmarks')} />
         <Row icon="albums-outline" title="Collections" value={collections ? String(collections) : undefined} onPress={() => router.push('/collections')} />
+        <Row icon="search-outline" title="Search inside stories" onPress={() => router.push('/find-text')} />
+        <Row icon="stats-chart-outline" title="Reading stats" onPress={() => router.push('/stats')} />
         {!session.loggedIn && <Row icon="document-text-outline" title="Drafts" onPress={() => router.push('/drafts')} />}
         <Row icon="document-outline" title="Import a file" subtitle="EPUB, HTML, text or Markdown" onPress={pickStoryFiles} />
       </Section>

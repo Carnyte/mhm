@@ -17,6 +17,8 @@ import { listZip, readEntry } from '../src/import/zip';
 import { ZipWriter } from '../src/import/zipWrite';
 import { sniffFile } from '../src/import/sniff';
 import type { StoryKey } from '../src/sources/keys';
+import { backupNote, notBackedUp } from '../src/state/lastBackup';
+import { statsStore } from '../src/state/stats';
 import { exportBackup, importBackup, libraryStore, type LibraryStory } from '../src/state/library';
 
 const EMPTY = { stories: {}, bookmarks: [], collections: [], authors: {}, drafts: [], searches: [] };
@@ -30,6 +32,8 @@ function wipePhone() {
   mem.clear();
   chapterRows.clear();
   libraryStore.set(EMPTY);
+  statsStore.set({});
+  backupNote.set({});
 }
 
 function story(key: string, extra: Partial<LibraryStory> = {}): LibraryStory {
@@ -88,6 +92,8 @@ beforeEach(wipePhone);
 describe('a full backup', () => {
   it('brings the whole library back on an empty phone', async () => {
     fillPhone();
+    const day = { read: 60_000, listen: 0, words: 200, heard: 0, chapters: 1, stories: { 'local:book': 60_000 } };
+    statsStore.set({ '2026-12-01': day });
     const before = { st: libraryStore.get(), texts: texts(), imports: filesUnder('docs/imports'), pictures: filesUnder('docs/pictures') };
     const { made, file } = await toNewPhone({ downloads: true });
     expect(made).toMatchObject({ stories: 6, withText: 5, chapters: 10, left: [] });
@@ -112,6 +118,9 @@ describe('a full backup', () => {
       expect(st.stories[key]).toEqual({ ...rest, downloaded: !!downloaded, downloadedChapters: downloadedChapters ?? [] });
     }
     expect(st.bookmarks).toEqual(before.st.bookmarks);
+    expect(statsStore.get()).toEqual({ '2026-12-01': day });
+    // What was just restored needs no reminder to back it up.
+    expect(notBackedUp(Object.values(st.stories), backupNote.get().at)).toEqual([]);
     expect(st.collections).toMatchObject(before.st.collections);
     expect(mem.get('story:local:clip')).toEqual(st.stories['local:clip']);
     expect(writing.size).toBe(0);

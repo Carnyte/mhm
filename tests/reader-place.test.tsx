@@ -55,6 +55,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import ReaderScreen from '../src/app/read/[id]';
 import { libraryStore, upsertStory } from '../src/state/library';
 import { noteSkin, setSkinOn } from '../src/sources/ao3/skins';
+import { clearStats, statsStore } from '../src/state/stats';
 import { DEFAULT_READER, updateSettings, updateSource } from '../src/state/settings';
 
 jest.setTimeout(30_000);
@@ -134,6 +135,42 @@ describe('leaving the reader before the chapter is there', () => {
     post({ type: 'progress', p: 0.8, page: null });
     act(() => tree.unmount());
     expect(story()).toMatchObject({ lastChapter: 3, lastProgress: 0.8, chapterProgress: { 3: 0.8 } });
+  });
+});
+
+describe('what else the reader keeps', () => {
+  it('counts the time and words read while the chapter is on screen', async () => {
+    const day = () => Object.values(statsStore.get())[0];
+    clearStats();
+    const text = Array.from({ length: 1000 }, () => 'word').join(' ');
+    mockSite.answer = (id, ch) => Promise.resolve({ ...page(id, ch), chapterHtml: `<p>${text}</p>` });
+    const clock = jest.spyOn(Date, 'now');
+    const start = Date.now();
+    clock.mockImplementation(() => start);
+    await open('4');
+    expect(day()).toBeUndefined();
+    clock.mockImplementation(() => start + 60_000);
+    post({ type: 'progress', p: 0.25, page: null });
+    clock.mockImplementation(() => start + 90_000);
+    act(() => tree.unmount());
+    clock.mockRestore();
+    expect(day()).toMatchObject({ read: 90_000, words: 250, listen: 0, stories: { [KEY]: 90_000 } });
+  });
+
+  it('goes to the words it was opened for, once', async () => {
+    mockSite.answer = (id, ch) => Promise.resolve(page(id, ch));
+    mockWeb.injected = [];
+    mockParams.current = { id: KEY, ch: '2', find: 'Chapter 2' };
+    await act(async () => {
+      tree = create(<ReaderScreen />);
+    });
+    await settle();
+    const finds = () => mockWeb.injected.filter((s) => s.includes('window.__find("Chapter 2", 1)'));
+    expect(finds()).toHaveLength(0);
+    post({ type: 'ready' });
+    post({ type: 'ready' });
+    expect(finds()).toHaveLength(1);
+    act(() => tree.unmount());
   });
 });
 

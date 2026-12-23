@@ -421,11 +421,21 @@ export function setInLibrary(src: AnyStory, inLibrary: boolean) {
   upsertStory(src, { inLibrary, knownChapters: libraryStore.get().stories[keyOf(src)]?.knownChapters ?? src.chapters });
 }
 
+type Finished = (key: StoryKey, chapter: number) => void;
+const finished = new Set<Finished>();
+
+/** Told when a chapter is read or heard to its end for the first time (not when it's only marked read). */
+export function onChapterFinished(fn: Finished): () => void {
+  finished.add(fn);
+  return () => finished.delete(fn);
+}
+
 /** Called whenever a chapter is opened in the reader. */
 export function recordReading(src: AnyStory, chapter: number, progress: number) {
   const prev = libraryStore.get().stories[keyOf(src)];
   const read = new Set(prev?.readChapters ?? []);
-  if (progress > 0.97) read.add(chapter);
+  const first = progress > 0.97 && !read.has(chapter);
+  if (first) read.add(chapter);
   const chapterProgress = { ...(prev?.chapterProgress ?? {}), [chapter]: progress };
   const patch: Partial<LibraryStory> = {
     lastReadAt: Date.now(),
@@ -436,7 +446,8 @@ export function recordReading(src: AnyStory, chapter: number, progress: number) 
     knownChapters: Math.max(prev?.knownChapters ?? 0, src.chapters),
   };
   // An imported story exists only as imported: a reader still open on a deleted one never brings it back.
-  upsertStory(src, patch, { create: splitKey(keyOf(src)).source !== 'local' });
+  const saved = upsertStory(src, patch, { create: splitKey(keyOf(src)).source !== 'local' });
+  if (first && saved) for (const fn of finished) fn(saved.key, chapter);
 }
 
 export function markChapterRead(key: StoryKey, chapter: number, read: boolean) {

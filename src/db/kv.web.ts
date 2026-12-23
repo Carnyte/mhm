@@ -165,6 +165,10 @@ export const kv = {
 
 const chKey = (key: StoryKey, n: number) => `${CH}${key}:${n}`;
 
+/** SQLite's LIKE, near enough. */
+const likeRe = (p: string) =>
+  new RegExp(`^${p.replace(/\\([%_\\])|[%_]|[.*+?^${}()|[\]\\]/g, (m, esc: string | undefined) => (esc ? `\\u${esc.charCodeAt(0).toString(16).padStart(4, '0')}` : m === '%' ? '[^]*' : m === '_' ? '[^]' : `\\${m}`))}$`, 'i');
+
 export const chapterStore = {
   async get(key: StoryKey, n: number) {
     migrate();
@@ -195,6 +199,15 @@ export const chapterStore = {
     const out = new Set<StoryKey>();
     for (const k of keys()) if (k.startsWith(CH + prefix)) out.add(k.slice(CH.length, k.lastIndexOf(':')) as StoryKey);
     return [...out];
+  },
+  async findLike(pattern: string, after: { key: string; number: number } | undefined, limit: number) {
+    migrate();
+    return keys()
+      .filter((k) => k.startsWith(CH))
+      .map((k) => ({ key: k.slice(CH.length, k.lastIndexOf(':')) as StoryKey, number: Number(k.split(':').pop()), html: read(k) ?? '' }))
+      .filter((r) => likeRe(pattern).test(r.html) && (!after || r.key > after.key || (r.key === after.key && r.number > after.number)))
+      .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.number - b.number))
+      .slice(0, limit);
   },
   async removeStaging() {},
   async list(key: StoryKey) {

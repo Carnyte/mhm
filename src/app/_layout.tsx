@@ -22,6 +22,7 @@ import { ClipHost } from '../net/ClipHost';
 import { normalizeKey } from '../sources/keys';
 import { reloadLibrary } from '../state/library';
 import { lookOf, settingsStore } from '../state/settings';
+import { flushStats, startStats } from '../state/stats';
 import { SERIF, useTheme } from '../theme';
 
 // Literata (assets/fonts, SIL OFL 1.1) under its PostScript names (SERIF). Bundled files: loading
@@ -74,6 +75,19 @@ function useImportSweep(enabled: boolean) {
   }, [enabled]);
 }
 
+/** Reading stats: listening and finished chapters while the app runs; saved whenever it leaves the screen. */
+function useStatsKeeping(enabled: boolean) {
+  useEffect(() => {
+    if (!enabled) return;
+    const stop = startStats();
+    const sub = AppState.addEventListener('change', (s) => s !== 'active' && flushStats());
+    return () => {
+      stop();
+      sub.remove();
+    };
+  }, [enabled]);
+}
+
 function useAutoChecks() {
   useEffect(() => {
     configureBackgroundChecks();
@@ -107,6 +121,7 @@ export default function RootLayout() {
   useNotificationRouting(migration.ok);
   useImportSweep(migration.ok);
   useAutoChecks();
+  useStatsKeeping(migration.ok);
 
   const navTheme = {
     ...(c.dark ? DarkTheme : DefaultTheme),
@@ -157,6 +172,8 @@ export default function RootLayout() {
             <Stack.Screen name="messages/compose" options={{ presentation: 'modal', title: 'New message' }} />
             <Stack.Screen name="open" options={{ presentation: 'modal', title: 'Open link' }} />
             <Stack.Screen name="import" options={{ presentation: 'modal', title: 'Import' }} />
+            <Stack.Screen name="find-text" options={{ title: 'Search inside stories' }} />
+            <Stack.Screen name="stats" options={{ title: 'Reading stats' }} />
             <Stack.Screen name="elsewhere" options={{ title: 'Find on another site' }} />
             <Stack.Screen name="backup" options={{ title: 'Back up library' }} />
             <Stack.Screen name="restore" options={{ presentation: 'modal', title: 'Restore' }} />

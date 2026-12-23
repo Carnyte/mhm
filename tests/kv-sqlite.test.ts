@@ -43,6 +43,22 @@ function loadKv(db: NodeDb = openNodeDb()): KvModule {
 }
 
 describe('kv on SQLite', () => {
+  it('finds chapters by their text, in order and in steps, never half-finished ones', async () => {
+    const { chapterStore } = loadKv();
+    await chapterStore.put('local:b', 2, '<p>A Lantern</p>');
+    await chapterStore.put('ao3:1', 10, '<p>lantern 100%</p>');
+    await chapterStore.put('ao3:1', 9, '<p>LANTERN</p>');
+    await chapterStore.put('ao3:1', 11, '<p>dark</p>');
+    await chapterStore.put('ao3:1#staging' as never, 1, '<p>lantern</p>');
+    const all = await chapterStore.findLike('%lantern%', undefined, 10);
+    expect(all.map((r) => [r.key, r.number])).toEqual([['ao3:1', 9], ['ao3:1', 10], ['local:b', 2]]);
+    expect(all[0].html).toBe('<p>LANTERN</p>');
+    const first = await chapterStore.findLike('%lantern%', undefined, 2);
+    expect((await chapterStore.findLike('%lantern%', first[1], 2)).map((r) => r.key)).toEqual(['local:b']);
+    expect(await chapterStore.findLike('%100\\%%', undefined, 10)).toHaveLength(1);
+    expect(await chapterStore.findLike('%____k%', undefined, 10)).toHaveLength(1);
+  });
+
   it('round-trips JSON values and finds them by prefix, treating % and _ literally', async () => {
     const { kv } = loadKv();
     await kv.set('story:ffn:1', { key: 'ffn:1', t: 'é' });

@@ -29,6 +29,8 @@ Nothing native can be verified in the container: say what still needs a device t
 ---
 
 ### 8.2 Test files (51) and counts at `5cc19e8`
+Added with stats, text search and the backup reminder (94 files, 1523 tests): stats 8, text-search 7, last-backup 3, kv-sqlite +1 (`findLike`; the memory store ignores the pattern, so only this one tests it), reader-place +2, kindle-home +1.
+
 Added with Find on another site and updates by day (91 files, 1502 tests): same-story 9 (likeness, chapter matching), elsewhere 5 (screen on the AO3 fixtures), updates-screen 2.
 
 Added with the full backup (88 files, 1486 tests): full-backup 12 (`fullBackup.ts` on the fake file system: round trip, a library in use, hostile and damaged files), backup-screens 4, native-intent +1. The fake `File` has `open()` (a FileHandle).

@@ -10,10 +10,12 @@ import { Row, Section, T } from '../../components/ui';
 import { useClipJobs } from '../../features/clipJobs';
 import { pickStoryFiles } from '../../features/importPicker';
 import { useAo3Session } from '../../hooks/useAo3Session';
+import { notBackedUp, useBackupNote } from '../../state/lastBackup';
 import { useLibrary } from '../../state/library';
 import { useSession } from '../../state/session';
 import { useSettings } from '../../state/settings';
 import { useTheme } from '../../theme';
+import { pluralize, relativeMs } from '../../utils/format';
 
 export default function MoreScreen() {
   const c = useTheme();
@@ -25,6 +27,8 @@ export default function MoreScreen() {
   const drafts = useLibrary((s) => s.drafts.length);
   const notifications = useSettings((s) => s.notifications);
   const jobs = useClipJobs().filter((j) => j.state !== 'done' && j.state !== 'stopped');
+  const note = useBackupNote();
+  const open = useLibrary((s) => notBackedUp(Object.values(s.stories), note.at).length);
   const count = (n: number) => (n ? String(n) : undefined);
 
   return (
@@ -62,6 +66,8 @@ export default function MoreScreen() {
         />
         <Row icon="bookmark-outline" title="Bookmarks" value={count(bookmarks)} onPress={() => router.push('/bookmarks')} />
         <Row icon="albums-outline" title="Collections" value={count(collections)} onPress={() => router.push('/collections')} />
+        <Row icon="search-outline" title="Search inside stories" onPress={() => router.push('/find-text')} />
+        <Row icon="stats-chart-outline" title="Reading stats" onPress={() => router.push('/stats')} />
         <Row icon="create-outline" title="Drafts" value={count(drafts)} onPress={() => router.push('/drafts')} />
         <Row icon="document-outline" title="Import a file" subtitle="EPUB, HTML, text or Markdown" onPress={pickStoryFiles} />
         <Row icon="link-outline" title="Open a link" onPress={() => router.push('/open')} />
@@ -69,6 +75,7 @@ export default function MoreScreen() {
 
       <Section>
         <Row icon="notifications-outline" title="New chapter alerts" value={notifications ? 'On' : 'Off'} onPress={() => router.push('/new-chapters')} />
+        <Row icon="archive-outline" title="Back up library" subtitle={open ? `${pluralize(open, 'imported or clipped story', 'imported or clipped stories')} not in a backup yet` : note.at ? `Last made ${relativeMs(note.at)}` : undefined} onPress={() => router.push('/backup')} />
         <Row icon="settings-outline" title="Settings" onPress={() => router.push('/settings')} />
         <Row icon="help-circle-outline" title="Send links from Safari" onPress={() => router.push('/help/share')} />
       </Section>

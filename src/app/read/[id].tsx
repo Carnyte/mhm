@@ -29,6 +29,7 @@ import type { ChapterContent, StoryInfo } from '../../sources/types';
 import { uiOf } from '../../sources/ui';
 import { addBookmark, libraryStore, patchStory, recordReading, useLibraryStory } from '../../state/library';
 import { lookOf, useLook, useSettings } from '../../state/settings';
+import { ReadingMeter } from '../../state/stats';
 import { useStore } from '../../state/store';
 import { KindleBottomPanel, KindleFooter, KindleTextSheet, KindleTopBar, placeAt } from '../../components/kindle/ReaderChrome';
 import { useReaderTheme } from '../../theme';
@@ -107,7 +108,7 @@ function resumeProgress(key: StoryKey | null, chapter: number, keepEnd = false):
 }
 
 export default function ReaderScreen() {
-  const params = useLocalSearchParams<{ id: string; ch?: string }>();
+  const params = useLocalSearchParams<{ id: string; ch?: string; find?: string }>();
   // A bare number (old links) means FanFiction.net; `key` is null for anything that isn't a story.
   const key = keyFromParam(params.id);
   const insets = useSafeAreaInsets();
@@ -139,9 +140,12 @@ export default function ReaderScreen() {
   const [pageInfo, setPageInfo] = useState<{ page: number; pages: number } | null>(null);
   const [panel, setPanel] = useState<null | 'settings' | 'chapters' | 'find' | 'text'>(null);
   const [autoScroll, setAutoScroll] = useState(false);
-  const [findQuery, setFindQuery] = useState('');
+  const [findQuery, setFindQuery] = useState(params.find ?? '');
+  /** Words to go to once the page has loaded (opened from "Search inside stories"). */
+  const goTo = useRef(params.find);
   const [findInfo, setFindInfo] = useState({ count: 0, index: 0 });
   const progressRef = useRef(0);
+  const [meter] = useState(() => new ReadingMeter());
   /** The chapter progressRef is a place in; null while a chapter is still loading (or failed to). */
   const placed = useRef<number | null>(null);
   // Audiobook player state for this story (it can keep playing after the reader closes).
@@ -377,6 +381,7 @@ export default function ReaderScreen() {
     switch (m.type) {
       case 'progress':
         progressRef.current = m.p;
+        meter.moved(m.p);
         setProgress(m.p);
         setPageInfo(m.page);
         if (data) recordReading(data.story, chapter, m.p);
@@ -392,6 +397,11 @@ export default function ReaderScreen() {
         pageReady.current = true;
         clearTimeout(aliveTimer.current); // a page that just finished loading is alive too
         if (listeningHere) web.current?.injectJavaScript(`window.__listening = ${playingHere}; window.__ttsMark(${listen.block}); true;`);
+        if (goTo.current) {
+          web.current?.injectJavaScript(`window.__find(${JSON.stringify(goTo.current)}, 1); true;`);
+          goTo.current = undefined;
+          setPanel('find');
+        }
         break;
       case 'ttsJump':
         if (data && playingHere) player.start(data.story, { chapter, block: Number(m.block) || 0, exact: true });
@@ -433,6 +443,18 @@ export default function ReaderScreen() {
   // AO3: ask before showing an adult work the first time (the same question as the story page).
   const gate = useAdultGate(story);
   const chapterWords = useMemo(() => (data ? countWords(htmlToText(data.html)) : 0), [data]);
+  // Reading stats: while this chapter's text is on screen, the app in front, and the audiobook isn't reading it.
+  const metered = !!data && !error && !gate.blocked && !playingHere;
+  useEffect(() => {
+    if (!metered || !key) return;
+    const start = () => meter.start(key, chapterWords, progressRef.current);
+    if (AppState.currentState !== 'background') start();
+    const sub = AppState.addEventListener('change', (st) => (st === 'active' ? start() : meter.stop()));
+    return () => {
+      sub?.remove();
+      meter.stop();
+    };
+  }, [metered, key, chapter, chapterWords, meter]);
   const left = Math.max(0, Math.round(chapterWords * (1 - progress)));
   const storyPct = story ? ((chapter - 1 + progress) / story.chapters) * 100 : 0;
   const chromeColor = theme.chrome;
@@ -630,7 +652,7 @@ export default function ReaderScreen() {
       {panel === 'find' && (
         <View style={[styles.find, { top: insets.top + 56, backgroundColor: chromeColor, borderColor: theme.muted + '44' }]}>
           <TextInput
-            autoFocus
+            autoFocus={!params.find}
             value={findQuery}
             onChangeText={(q) => {
               setFindQuery(q);

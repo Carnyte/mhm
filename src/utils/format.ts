@@ -69,6 +69,14 @@ export function readingTime(words: number): string {
   return `${d}d ${h % 24}h`;
 }
 
+/** Time spent: "under a minute", "25 min", "3 h 5 min". */
+export function formatSpent(ms: number): string {
+  const min = Math.round(ms / 60_000);
+  if (min < 1) return ms > 0 ? 'under a minute' : '0 min';
+  const h = Math.floor(min / 60);
+  return h ? `${h} h${min % 60 ? ` ${min % 60} min` : ''}` : `${min} min`;
+}
+
 export function formatBytes(b: number): string {
   if (b < 1024) return `${b} B`;
   if (b < 1024 * 1024) return `${(b / 1024).toFixed(0)} KB`;

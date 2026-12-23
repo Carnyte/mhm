@@ -48,6 +48,15 @@ Quality-of-life items from the design that the user hasn't asked for yet.
       through jest-expo).
 - [x] POL-8 (e117b05, `tests/known-titles.test.ts`) A test for the `withKnownTitles` safety net (removing it still passes all AO3 suites).
 
+- [x] POL-9 (2026-12-23, Claude's suggestion, "Keep building") Reading stats: More → Reading stats. A look at the page counts for 3 minutes at
+      most, words at 700 a minute at most and only forward; while the audiobook reads the open chapter it's listening. A streak day is
+      a minute or more. Chart: two colours checked for colour blindness, figures listed below it.
+- [x] POL-10 (2026-12-23) Search inside stories: More, and the Library's search when nothing matches. No index: SQLite `LIKE` on the query's longest
+      plain word, 12 chapters at a time, then the whole query in the chapter's text (quotes, dashes, case and markup ignored). A word
+      split by markup ("<b>O</b>nce") isn't found. Opening a line moves the story's place there, as a bookmark does.
+- [x] POL-11 (2026-12-23) Backup reminder: a card on Home (three imported or clipped stories not in a full backup, or one for three
+      days; "Not now" = two weeks), a line in More. It says "made", never "saved": the app can't know where the file went.
+
 ### files
 Per item: `src/app/(tabs)/search.tsx`; `src/features/actions.ts`; `src/sources/ao3/{api,adapter}.ts`,
 `src/reader/template.ts`; `src/features/downloads.ts`, `src/reader/images.ts`;

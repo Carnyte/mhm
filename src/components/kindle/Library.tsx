@@ -226,7 +226,7 @@ export function KindleLibrary() {
       columnWrapperStyle={view === 'grid' ? styles.gridRow : undefined}
       ListHeaderComponent={header}
       renderItem={({ item }) => (view === 'grid' ? <Tile story={item} width={tile} /> : <ListRow story={item} />)}
-      ListEmptyComponent={<EmptyShelf filter={filter} searching={!!text.trim()} onSync={account.sync} loggedIn={account.loggedIn} />}
+      ListEmptyComponent={<EmptyShelf filter={filter} searching={text.trim()} onSync={account.sync} loggedIn={account.loggedIn} />}
     />
   );
 }
@@ -312,8 +312,11 @@ const ListRow = memo(function ListRow({ story }: { story: LibraryStory }) {
   );
 });
 
-function EmptyShelf({ filter, searching, onSync, loggedIn }: { filter: LibraryFilter; searching: boolean; onSync: () => void; loggedIn: boolean }) {
-  if (searching) return <Empty icon="search-outline" title="No matches" message="Nothing on this shelf matches that title, author or fandom." />;
+function EmptyShelf({ filter, searching, onSync, loggedIn }: { filter: LibraryFilter; searching: string; onSync: () => void; loggedIn: boolean }) {
+  if (searching) {
+    const inside = { label: 'Search inside stories', onPress: () => router.push({ pathname: '/find-text', params: { q: searching } }) };
+    return <Empty icon="search-outline" title="No matches" message="Nothing on this shelf matches that title, author or fandom." action={inside} />;
+  }
   const text: Partial<Record<LibraryFilter, [string, string]>> = {
     all: ['Your library is empty', 'Stories you open, save, download, import or clip show up here.'],
     new: ['No new chapters', 'Stories with chapters you haven’t seen yet show up here.'],
