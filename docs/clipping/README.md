@@ -130,3 +130,22 @@ scrolled, the site drew its text anew, or the page was opened again, Clip took t
   (numbers that follow on, ≥ 60 words after each, not in links, lists, menus or comments).
 - `readOnScript.ts` knows longer pieces of text by a print too, so text drawn anew isn't "new".
 - Lesson: "what was read" must be judged by the text the app saved, not only by the page's own nodes.
+
+### m.webnovel.com, tried for real (2026-12-23)
+User: "it would add to chapter 1, or it wouldn't even clip anything at all … 0 chapters clipped in the background … I want you to
+actually do it yourself and then cross-reference it from the website". The container gets a 403 (left alone); the **real app in the iPhone simulator on the
+user's Mac** loads the site like any reader, no check shown. At `41c55a5`: 2 chapters, then "This looks like a different story".
+- What the page is like: title "Story Chapter N - Name - WebNovel"; `h1` with the name only; Next is a link that puts the
+  chapter under this one without scrolling; title and address follow the scroll; comment count, app advert and the writer's box
+  come in between chapters; a fixed "Sign in to find out more"; a screen-reader line repeats the title. `underPage` in
+  `scripts/clip-check.ts` copies all of it.
+- Fixes (`e17a796`, `548850f`): `runOnTitle`, `numberHeadings`, `fromHeading` (`savedText.ts`); `AutoClip.toBelow` / `readOn(true)` goes to a chapter put below;
+  the fingerprint counts all chapter-sized text; fixed boxes and one-pixel lines aren't captured; a resumed page is noted before Next.
+- Result on the real story, compared with the site's own chapter boxes: ten in a row (3 to 12) in order, nothing missing; with the
+  final version 18 of 19 saved chapters identical paragraph for paragraph (fresh, continued later, going on from the broken story, Clip & next by hand), the 19th has the
+  author's own note as well. Not seen: a locked chapter there.
+- **How to do it again**: `cp -Rc ~/ficshelf ~/ficshelf-cliptest`, `simctl create` a simulator of its own, a component at the app's root that calls
+  `clipEngine.start` and writes answers and captures to Documents, build with `-sdk iphonesimulator -derivedDataPath`, read the
+  files from `simctl get_app_container … data`; at reading pace, ten chapters; then delete the copy and the simulator (story text!).
+- **Lesson**: two fixes for this site were made on guessed pages and both were wrong about it. A site report is
+  closed by running the app on that site, not by a page that imitates it.

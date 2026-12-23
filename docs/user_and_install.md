@@ -147,6 +147,7 @@ Update templates to send the user:
 | Build of `f978d3f` (AO3 social, search across sites, EPUB export, pictures and styles) | installed the same way (T1: pull, build, install; no prebuild, no sign-in needed); opens and keeps running; features not tried yet | 2026-12-22 |
 | Build of `b7baaa3` (clipping reads on by scrolling) | installed the same way at the user's request ("install on phone"); opens and keeps running; the user then reported chapter 2 repeating chapter 1 | 2026-12-22 |
 | Build of `a2e4ef2` (a clip leaves out chapters the story has) | installed the same way at the user's request ("of course install"); opens and keeps running; WebNovel not tried again yet | 2026-12-22 |
+| Build of `548850f` (WebNovel clipping fixed on the real site; full backup, search inside, stats, find elsewhere, by day, reminder) | prebuild + build + install over the old copy ("yes, install"); features not tried by the user yet | 2026-12-23 |
 
 Ask about the speed fix, AO3, import and the individual Clip checks (CLIP-A1..A9, a site login
 surviving an app restart) when the user is next back.

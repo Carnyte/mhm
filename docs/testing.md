@@ -29,6 +29,8 @@ Nothing native can be verified in the container: say what still needs a device t
 ---
 
 ### 8.2 Test files (51) and counts at `5cc19e8`
+After clipping the real WebNovel (94 files, 1530 tests): clip-saved +4 (headings without a number). `scripts/clip-check.ts` 62/62: `underPage` has the real page's structure with our text.
+
 After rereading those features (94 files, 1526 tests): full-backup +2 (a chapter clipped during a backup; a phone's own stories after a restore), whats-new +1.
 
 Added with stats, text search and the backup reminder (94 files, 1523 tests): stats 8, text-search 7, last-backup 3, kv-sqlite +1 (`findLike`; the memory store ignores the pattern, so only this one tests it), reader-place +2, kindle-home +1.
