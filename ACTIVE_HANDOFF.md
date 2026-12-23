@@ -6,7 +6,8 @@
 **Updated**: 2026-12-23 · **Branch**: `claude/ficshelf-fanfiction-app` (repo root = the app)
 **Last code commit**: "Fix what a second look at the new features found" (after `cc2f460`). Everything is pushed; nothing is
 half-done. **Everything since `a2e4ef2` isn't on the phone yet and
-needs a prebuild** (`app.json`: the `.ficshelf` file type). The user wants the install later ("let's keep building", 2026-12-23).
+needs a prebuild** (`app.json`: the `.ficshelf` file type). The user said "yes, install" (2026-12-23): `41c55a5` is built on the Mac
+(DerivedData, Release) and only waits for the iPhone "Alex" to be unlocked.
 
 ## State
 - **On the phone**: a Release build at `a2e4ef2` (2026-12-22), installed over the old copy; it opens and keeps
@@ -66,5 +67,8 @@ changed, prebuild only if native ones did (`git diff <build on the phone> HEAD -
 plugins`) → `xcodebuild … -configuration Release -destination "generic/platform=iOS"
 -allowProvisioningUpdates build` in the background (about 2 minutes) → check `main.jsbundle` is new → `xcrun
 devicectl device install app` on the iPhone that already has FicShelf → launch it and look that it runs.
+With a prebuild (2026-12-23): `LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 CI=1 EXPO_NO_GIT_STATUS=1 npx expo prebuild -p ios` (without
+LANG CocoaPods fails with "Unicode Normalization not appropriate"), which clears the signing team: note `DEVELOPMENT_TEAM` in
+`ios/FicShelf.xcodeproj/project.pbxproj` first and pass it to `xcodebuild` as `DEVELOPMENT_TEAM=…`. The phone must be unlocked.
 "No profiles … were found": they sign in again under Xcode → Settings → Apple Accounts. Don't query the
 Mac's keychain (no `security` command, not even to read the profile's end date: refused). By hand instead: `docs/user_and_install.md` §2.4 (T1).
