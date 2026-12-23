@@ -1,0 +1,6 @@
+[
+  { "file": "src/net/ClipHost.tsx", "from": "from './clipPage';", "to": "from '../../scripts/real-clip/app/clipPage';" },
+  { "file": "src/app/web.tsx", "from": "from '../net/clipPage';", "to": "from '../../scripts/real-clip/app/clipPage';" },
+  { "file": "src/app/_layout.tsx", "from": "import { ClipHost } from '../net/ClipHost';", "to": "import { ClipHost } from '../net/ClipHost';\nimport { RealClip } from '../../scripts/real-clip/app/RealClip';" },
+  { "file": "src/app/_layout.tsx", "from": "<ClipHost />", "to": "<ClipHost />\n          <RealClip />" }
+]

@@ -21,7 +21,7 @@
 | `npx expo-doctor` | **20/21** (11 patch mismatches; README still says 21/21) |
 | `npm run live-check -- --source ao3` | 5/5 last recorded (5 requests, 3 s apart; no browser needed) |
 | `npm run live-check` (FFN) | 17/17 last recorded (needs Chromium; `xvfb-run -a` headless) |
-| `npx tsx scripts/clip-check.ts` | 39/39 at P-CLIP3 (headless Chromium, synthetic pages and sites, no network) |
+| `npx tsx scripts/clip-check.ts` | 76/76 on 2026-12-23 (headless Chromium, synthetic pages and sites, no network) |
 
 README's Verification row says `1290 / 1290 pass` (P-UI1); keep it in step in the same commit as new tests (PLAN.md §4 / §5 carry the count too).
 Nothing native can be verified in the container: say what still needs a device test.
@@ -29,6 +29,9 @@ Nothing native can be verified in the container: say what still needs a device t
 ---
 
 ### 8.2 Test files (51) and counts at `5cc19e8`
+With the real clipping test as a tool (96 files, 1540 tests): real-clip 7 (its comparison, and that the spots it patches exist), real-clip-app 2
+(its in-app half with the real job engine), clip-parse +1 (the reader's own Next left out). `scripts/clip-check.ts` 76/76: the comparison agrees with
+five good runs and notices nine kinds of damage.
 After clipping the real WebNovel (94 files, 1530 tests): clip-saved +4 (headings without a number). `scripts/clip-check.ts` 62/62: `underPage` has the real page's structure with our text.
 
 After rereading those features (94 files, 1526 tests): full-backup +2 (a chapter clipped during a backup; a phone's own stories after a restore), whats-new +1.

@@ -4,25 +4,26 @@
 > Rewrite this file at every wrap-up (`AGENT_ROOT.md`, Session Wrap-Up Protocol).
 
 **Updated**: 2026-12-23 · **Branch**: `claude/ficshelf-fanfiction-app` (repo root = the app)
-**Last code commit**: `548850f` "Keep pop-ups out of clips and go on from the last clipped page" (only docs since).
-Everything is pushed; nothing is half-done.
+**Last code commit**: "Test clipping on real sites with one command" (not on the phone). Everything is pushed.
 
 ## State
 - **On the phone** ("Alex", iPhone 15 Pro Max): a Release build of `548850f`, installed 2026-12-23 over the old copy; it opened and
   kept running. The free signing runs out about **2026-12-28 to 30** (the date wasn't read): the app then doesn't open until it's
   installed again. The library stays as long as the app isn't deleted.
-- **Checks at `548850f`**: tsc clean · jest 94 suites, 1530 passed · lint clean (`check-keys: ok`) · clip-check 62/62 · built on the Mac.
-  Not rerun at the wrap-up: only docs changed. expo-doctor 21/21 last ran 2026-10-27.
+- **Checks at the last code commit**: tsc clean · jest 96 suites, 1540 passed · lint clean (`check-keys: ok`) · clip-check 76/76 · iOS bundle exports.
+  Not built in Xcode since `548850f`.
 
 ## Next immediate task: phase 1, a global clipping tool (P-CLIP4)
-The user's goal (2026-12-23): clipping that works on reader sites in general; "more tests and more building is required". They bring the
-**Novelpia link next session**. Read `docs/clipping/p-clip4.md` (goal, steps, what's proven) and the end of `docs/clipping/README.md`
+The user's goal (2026-12-23): clipping that works on reader sites in general; "more tests and more building is required". The
+**Novelpia link** came: `https://global.novelpia.com/viewer/833813`. Read `docs/clipping/p-clip4.md` (goal, steps, what's proven) and the end of `docs/clipping/README.md`
 (how the real test on WebNovel was run); for Novelpia also `docs/novelpia.md`.
-1. **G-1**: make that real test a tool: the app itself in a simulator of its own on the user's Mac, 10 chapters at reading pace,
-   compared with the page. The harness used on 2026-12-23 was thrown away with its copy; the README has the recipe.
-2. **G-3 with their Novelpia link** as its first use. Novelpia has never been clipped for real: don't call it supported before that. Only
-   what the page shows: never its tickets, API or `signed_key` (R-5).
-3. **G-2**: clips that check themselves. G-4: fix the pattern, not the site, with a made-up page that fails first.
+1. **G-3, first use of G-1's tool**: in `~/ficshelf` on the user's Mac, `git pull --autostash`, then
+   `node scripts/real-clip/run.mjs https://global.novelpia.com/viewer/833813 --outline`. The tool has never run on a Mac: expect to fix it.
+   On 2026-12-23 auto mode refused Claude's first command there (a folder listing); the user was asked for a go-ahead. Never load
+   Novelpia from the container instead. Only what the page shows: never its tickets, API or `signed_key` (R-5).
+2. **G-4**: what fails becomes a made-up page in `clip-check.ts`, failing first; then the fix, for the pattern and not the site.
+3. **G-2**: clips that check themselves (not started).
+- `turnsPage` (a reader's Next label left out of the text) is new and only tested on made-up pages.
 - Rule from this session: a site report is closed by running the app on that site. Two fixes made on guessed pages were wrong.
 
 ## Phone reports, whenever they come (they go first)

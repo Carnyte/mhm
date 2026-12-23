@@ -54,6 +54,17 @@ describe('parseClip', () => {
     expect(book.words).toBeGreaterThan(400);
   });
 
+  it('leaves the reader’s own Next and Previous out of the text, not a story’s links', async () => {
+    const link = (label: string) => `<a class="wrap" href="https://link.invalid/">${label}</a>`;
+    // As m.webnovel.com has it: no menu around it, the link right under the chapter's box.
+    const body = `<div id="root"><div id="list"><div class="chap"><h1>Third</h1><div class="content">${paras(8)}<p>He read the last line: ${link('Next')} it said.</p><p>${link('The old map')}</p></div></div></div>${link('Previous chapter')}${link('NEXT CHAPTER')}${link('Next chapter: Fourth')}${link('›')}</div>`;
+    const book = await parseClip(page({ title: 'Glass - Chapter 3', body }), URL, { title: 'Glass - Chapter 3' });
+    const text = book.chapters[0].html;
+    expect(text).not.toMatch(/chapter|›/i);
+    expect(text).toContain('He read the last line: Next it said.');
+    expect(text).toContain('The old map');
+  });
+
   it('drops what the page hid, and nothing of the page’s inline data or forms reaches the book', async () => {
     const html = page({
       title: 'Glass - Chapter 1',

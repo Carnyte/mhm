@@ -8,10 +8,13 @@
 // chapter.
 
 import { render } from 'dom-serializer';
-import { findAll, prepend, removeElement } from 'domutils';
+import { isTag, type Element } from 'domhandler';
+import { findAll, prepend, removeElement, textContent } from 'domutils';
 import { decodeEntities } from '../html/dom';
 import { MAX_CLIP_CHARS } from '../net/clipScript';
 import { hostOf } from '../net/httpCore';
+import { NEXT_WORDS } from '../net/nextScript';
+import { countWords } from '../utils/format';
 import { aboutWords, finishBook, ImageTable, LEFT_OUT_MIN, Stepper } from './build';
 import { blockText, isChapterHeading, parseMarkup } from './dom';
 import { parseHtmlPage } from './html';
@@ -143,16 +146,37 @@ function pageTitle(html: string): string | undefined {
   return t ? decodeEntities(t).replace(/\s+/g, ' ').trim() || undefined : undefined;
 }
 
-/** A chapter with its pictures removed and its links turned into text (in-page links stay). */
+const TURN = new Set([...NEXT_WORDS, 'prev', 'previous', 'previous chapter', 'previous episode', 'previous part', 'previous page', 'prev chapter', '‹', '«', '←', '<', '<<', '이전', '이전화', '이전 화', '前へ', '前の話', '上一章', '上一页', '上一頁']);
+/** "Next chapter: The Fall". */
+const TURN_TO = /^(?:next|prev(?:ious)?) (?:chapter|episode|part)\s*[:：–—-]\s*\S/;
+
+/** The reader's own way on and back ("NEXT CHAPTER ›"), standing by itself: a link inside a sentence is the story's. */
+function turnsPage(a: Element): boolean {
+  const label = textContent(a).replace(/\s+/g, ' ').trim().toLowerCase();
+  if (!label || label.length > 100) return false;
+  const core = label.replace(/^[\s›»→>‹«←<|·]+|[\s›»→>‹«←<|·]+$/g, '');
+  if (!TURN.has(label) && !TURN.has(core) && !TURN_TO.test(core)) return false;
+  const parent = a.parent;
+  if (!parent || !('name' in parent)) return true;
+  const besides = /^(?:p|span|em|i|b|strong|li|h[1-6])$/.test(parent.name) ? parent.children.filter((n) => !(isTag(n) && n.name === 'a')) : parent.children.filter((n) => n.type === 'text');
+  return !/[\p{L}\p{N}]/u.test(textContent(besides));
+}
+
+/** A chapter with its pictures and the reader's page-turning links removed and other links turned into text (in-page links stay). */
 function textOnly(c: ImportedChapter): ImportedChapter {
   if (!/<(?:img|picture|source|a)\b/i.test(c.html)) return c;
   const doc = parseMarkup(c.html);
   for (const e of findAll((x) => x.name === 'img' || x.name === 'picture' || x.name === 'source', doc.children)) removeElement(e);
+  let turns = 0;
+  for (const a of findAll((x) => x.name === 'a', doc.children).filter(turnsPage)) {
+    turns += countWords(textContent(a));
+    removeElement(a);
+  }
   for (const a of findAll((x) => x.name === 'a' && !(x.attribs.href ?? '').startsWith('#'), doc.children)) {
     for (const child of [...a.children]) prepend(a, child);
     removeElement(a);
   }
-  return { ...c, html: render(doc, { encodeEntities: 'utf8' }) };
+  return { ...c, words: Math.max(0, c.words - turns), html: render(doc, { encodeEntities: 'utf8' }) };
 }
 
 /** The chapter heading text added to a page opens with, whatever element it's in ("Chapter 2: The Fall"). */

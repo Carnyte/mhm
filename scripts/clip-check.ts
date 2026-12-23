@@ -21,7 +21,10 @@ import { parseClip } from '../src/import/clip';
 import { clipPage } from '../src/net/clipPage';
 import { clipScript } from '../src/net/clipScript';
 import type { ImportedBook } from '../src/import/types';
+import { NEXT_MESSAGE } from '../src/net/nextScript';
 import type { StoryKey } from '../src/sources/keys';
+import { compareRun, verdict } from './real-clip/compare';
+import { pageTextScript, toPageText, type PageText } from './real-clip/pageText';
 
 const LOREM = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua';
 
@@ -182,7 +185,7 @@ add();
 </script></body></html>`;
 
 /** The runner on a real page: the app's scripts injected as web.tsx does, saving into memory. */
-async function runOn(ctx: BrowserContext, url: string, count: number, background = false, resume?: { chapters: number; lastTitle: string }): Promise<{ status: AutoClipStatus; saved: string[]; text: string[]; urls: string[]; waits: number }> {
+async function runOn(ctx: BrowserContext, url: string, count: number, background = false, resume?: { chapters: number; lastTitle: string }): Promise<{ status: AutoClipStatus; saved: string[]; text: string[]; urls: string[]; waits: number; pages: PageText[] }> {
   const page: Page = await ctx.newPage();
   const posts: Record<string, unknown>[] = [];
   await page.exposeFunction('__clipPost', (s: string) => void posts.push(JSON.parse(s)));
@@ -205,7 +208,21 @@ async function runOn(ctx: BrowserContext, url: string, count: number, background
     throw new Error('The page didn’t answer.');
   };
   // The scripts and parsing exactly as the app's two browsers use them.
-  const pageApi: AutoClipPage = { ...clipPage(ask), state: () => ({ url: page.url(), loading }) };
+  const app = clipPage(ask);
+  // As the real test's copy of the app does (scripts/real-clip/app/clipPage.ts): what the page shows, after every capture.
+  const pages: PageText[] = [];
+  const pageApi: AutoClipPage = {
+    ...app,
+    capture: async (part, was) => {
+      try {
+        return await app.capture(part, was);
+      } finally {
+        const t = toPageText(await ask(NEXT_MESSAGE, pageTextScript));
+        if (t) pages.push(t);
+      }
+    },
+    state: () => ({ url: page.url(), loading }),
+  };
   const key = 'local:check' as StoryKey;
   // A background run starts with no story: its first page makes one.
   let made = !background || !!resume;
@@ -267,7 +284,7 @@ async function runOn(ctx: BrowserContext, url: string, count: number, background
   const status = run.current;
   run.stop();
   await ctx.close();
-  return { status, saved, text, urls, waits };
+  return { status, saved, text, urls, waits, pages };
 }
 
 /**
@@ -418,6 +435,30 @@ async function main() {
     check('Next puts it below: each with its own address', under.urls.join(' ') === [3, 4, 5, 6, 7].map((k) => `https://under.example.test/under/${k}`).join(' '), under.urls.join(' '));
     check('Next puts it below: no comment counts, adverts or screen-reader lines', !/354|Download the app|PenName|Example Reads|Sign in/.test(under.text.join('')), under.text.map((t) => t.slice(0, 80)).join(' | '));
     check('Next puts it below: ends at the last chapter', under.status.state === 'finished' && said(under).startsWith(MESSAGES.last), said(under));
+
+    // The real test's own yardstick (scripts/real-clip): agrees with the good runs, notices every kind of damage.
+    const savedOf = (x: { saved: string[]; text: string[]; urls: string[] }) => x.saved.map((t, i) => ({ title: t.split(' / ')[1], html: x.text[i], url: x.urls[i] }));
+    for (const [name, x] of Object.entries({ 'SPA reader': spa, 'page per chapter': plain, 'scrolling reader': scr, 'one address': boxed, 'Next puts it below': under })) {
+      const r = compareRun(savedOf(x), x.pages, x.saved.length);
+      check(`yardstick: ${name} is whole`, r.ok, r.ok ? '' : verdict(r, true));
+    }
+    const damage: [string, RegExp, (c: ReturnType<typeof savedOf>) => void][] = [
+      ['a paragraph gone', /missing/, (c) => (c[1].html = c[1].html.replace(/<p>L4 paragraph 7 .*?<\/p>/, ''))],
+      ['the first paragraph gone', /missing/, (c) => (c[2].html = c[2].html.replace(/<p>L5 paragraph 0 .*?<\/p>/, ''))],
+      ['the end gone', /missing/, (c) => (c[2].html = c[2].html.replace(/<p>L5 paragraph 9 [\s\S]*$/, ''))],
+      ['a button’s label in it', /from elsewhere/, (c) => (c[0].html += '<p>NEXT CHAPTER</p>')],
+      ['an advert in it', /not on the page/, (c) => (c[1].html += '<p>Lorem from another place entirely, nowhere on the page.</p>')],
+      ['a paragraph twice', /twice/, (c) => (c[1].html += c[1].html.match(/<p>L4 paragraph 3 .*?<\/p>/)![0])],
+      ['the chapter before in it', /of chapter 1 are in it too/, (c) => (c[1].html = c[0].html + c[1].html)],
+      ['a chapter skipped', /number 5 after 3/, (c) => c.splice(1, 1)],
+      ['another name', /name isn’t on the page/, (c) => (c[1].title = 'Chapter 4 - Elsewhere')],
+    ];
+    for (const [name, says, spoil] of damage) {
+      const c = savedOf(under);
+      spoil(c);
+      const r = compareRun(c, under.pages);
+      check(`yardstick: notices ${name}`, !r.ok && says.test(verdict(r)), r.ok ? 'said OK' : r.chapters.flatMap((x) => x.problems).join('; '));
+    }
 
     const hands = await Promise.all(
       ['scroll/1', 'box'].flatMap((path) => [false, true].map(async (redraw) => ({ name: `${path}${redraw ? ', text drawn anew' : ''}`, ...(await byHand(await newSites(), `https://scroll.example.test/${path}`, redraw)) }))),
