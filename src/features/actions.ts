@@ -14,6 +14,7 @@ import { setFandomHidden } from '../state/settings';
 import * as player from '../audio/player';
 import { afterAdultGate, type GatedStory } from './adultGate';
 import { downloadStory, removeDownload } from './downloads';
+import { otherSites } from './elsewhere';
 import { canExport, exportStory } from './exportStory';
 
 export function openStory(key: StoryKey) {
@@ -146,6 +147,7 @@ export function storyPageMenu(story: StoryInfo): SheetAction[] {
     ...linkActions(story),
     ...exportActions(key),
     { label: 'Add to collection…', icon: 'albums-outline', onPress: () => showActions(collectionActions(story), 'Collections') },
+    ...(otherSites(key).length ? [{ label: 'Find on another site', icon: 'swap-horizontal-outline' as const, onPress: () => router.push({ pathname: '/elsewhere', params: { id: key } }) }] : []),
     { label: 'Mark all chapters read', icon: 'checkmark-done-outline', onPress: () => markAllRead(key, true) },
     { label: 'Mark all unread', icon: 'refresh-outline', onPress: () => markAllRead(key, false) },
     ...uiOf(key).storyActions(story).menu,

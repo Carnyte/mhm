@@ -29,6 +29,8 @@ Nothing native can be verified in the container: say what still needs a device t
 ---
 
 ### 8.2 Test files (51) and counts at `5cc19e8`
+Added with Find on another site and updates by day (91 files, 1502 tests): same-story 9 (likeness, chapter matching), elsewhere 5 (screen on the AO3 fixtures), updates-screen 2.
+
 Added with the full backup (88 files, 1486 tests): full-backup 12 (`fullBackup.ts` on the fake file system: round trip, a library in use, hostile and damaged files), backup-screens 4, native-intent +1. The fake `File` has `open()` (a FileHandle).
 
 Added with leaving out saved chapters (86 files, 1469 tests): clip-saved 10 (`savedText.ts` through `parseClip`), auto-clip +3, clip-script +1 (text drawn anew), clip-screen +1 (the user scrolled on by hand). `scripts/clip-check.ts` 55/55: Clip tapped by hand twice on the scrolling readers.

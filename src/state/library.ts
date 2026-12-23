@@ -607,6 +607,27 @@ export function addBookmark(b: Omit<Bookmark, 'id' | 'createdAt' | 'storyId'>) {
   persistBookmarks();
 }
 
+/**
+ * Another copy of a story (the same one on another site) gets the story's bookmarks, in its chapters by
+ * `r`, and its place in the collections. The story keeps its own. Returns how many were new there.
+ */
+export function copyStoryExtras(from: StoryKey, to: StoryKey, title: string, r: ChapterRemap): { bookmarks: number; collections: number } {
+  const st = libraryStore.get();
+  const there = st.bookmarks.filter((b) => b.storyKey === to);
+  const mine = remapBookmarks(st.bookmarks.filter((b) => b.storyKey === from), from, { ...r, changed: true })
+    .filter((b) => !there.some((x) => x.chapter === b.chapter && x.progress === b.progress && x.note === b.note && x.excerpt === b.excerpt))
+    .map(({ storyId: _old, ...b }) => ({ ...b, id: uid(), storyKey: to, storyTitle: title }));
+  const collections = st.collections.filter((c) => c.storyKeys.includes(from) && !c.storyKeys.includes(to)).length;
+  libraryStore.set((x) => ({
+    ...x,
+    bookmarks: [...normalizeBookmarks(mine), ...x.bookmarks],
+    collections: x.collections.map((c) => (c.storyKeys.includes(from) && !c.storyKeys.includes(to) ? withKeys(c, [...c.storyKeys, to]) : c)),
+  }));
+  if (mine.length) persistBookmarks();
+  if (collections) persistCollections();
+  return { bookmarks: mine.length, collections };
+}
+
 export function removeBookmark(id: string) {
   libraryStore.set((st) => ({ ...st, bookmarks: st.bookmarks.filter((b) => b.id !== id) }));
   persistBookmarks();

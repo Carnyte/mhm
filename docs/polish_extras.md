@@ -22,7 +22,11 @@ Quality-of-life items from the design that the user hasn't asked for yet.
 ### scope
 - [x] POL-1 (2026-12-22, `src/components/AllSearch.tsx`; also the library's own matches; the default until a site is picked) "All" federated search (`src/app/(tabs)/search.tsx`): one request per enabled source,
       **only on submit**, a section per source, no paging until asked.
-- [ ] POL-2 "Find on another site": search other sources by title + author; on confirmation move
+- [x] POL-2 (2026-12-23; story page → ⋯; as built: one search per other site when the screen opens and per tap on
+      Search, by title only (authors often differ), ranked in the app with the reasons shown; picking one loads its story page
+      and says what would go where first. It copies, never moves: the story here keeps its place, bookmarks and text, and the
+      other copy's own place stays if it was read later. Chapters: by name or number in order (longest common run), the ones between by counting on;
+      own matcher in `src/sources/sameStory.ts`, as `mapChaptersByTitle` goes wrong after an extra prologue) "Find on another site": search other sources by title + author; on confirmation move
       reading progress, mapping chapters by title then number (reuse `mapChaptersByTitle` from
       `src/features/imports.ts` and `remapStoryState` from `src/sources/remap.ts`).
 - [x] POL-3 (2026-12-22; read from the page being shown, `#work-skin > style`, no extra request;
@@ -39,7 +43,7 @@ Quality-of-life items from the design that the user hasn't asked for yet.
       the legacy `chapters` table; `SCHEMA_VERSION` 2 → 3 in `src/db/migrations/index.ts`, re-runnable,
       real-SQLite tests (`tests/helpers/sqliteNode.ts`). Downside: an older build installed afterwards
       sees empty collections; say so in INSTALL.md (template T3).
-- [ ] POL-6 Updates tab grouped by day (optional).
+- [x] POL-6 (2026-12-23; by the day the site says the story was updated, `byDay` in `src/utils/format.ts`; both looks) Updates tab grouped by day (optional).
 - [ ] POL-7 Add `react-test-renderer` (19.2.3) to devDependencies explicitly (today it arrives only
       through jest-expo).
 - [x] POL-8 (e117b05, `tests/known-titles.test.ts`) A test for the `withKnownTitles` safety net (removing it still passes all AO3 suites).

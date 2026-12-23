@@ -55,6 +55,7 @@ describe('story page', () => {
       ['Share', 'share-outline'],
       ['Copy link', 'link-outline'],
       ['Add to collection…', 'albums-outline'],
+      ['Find on another site', 'swap-horizontal-outline'],
       ['Mark all chapters read', 'checkmark-done-outline'],
       ['Mark all unread', 'refresh-outline'],
       ['Open on FanFiction.net', 'globe-outline'],
@@ -272,7 +273,7 @@ describe('other sites', () => {
     expect(uiOf('wp:5')).toBe(basicUi);
     expect(getUi('wp')).toBe(basicUi);
     const wp = { ...story, key: 'wp:5' as const, source: 'wp' as const, remoteId: '5' };
-    expect(storyPageMenu(wp).map((a) => a.label)).toEqual(['Share', 'Copy link', 'Add to collection…', 'Mark all chapters read', 'Mark all unread']);
+    expect(storyPageMenu(wp).map((a) => a.label)).toEqual(['Share', 'Copy link', 'Add to collection…', 'Find on another site', 'Mark all chapters read', 'Mark all unread']);
     expect(readerMenu(wp, 1, { bookmark: () => {} }).map((a) => a.label)).toEqual(['Bookmark this spot', 'Share', 'Story details']);
     expect(basicUi.readerActions(wp, 1, {}).end).toEqual([]);
   });

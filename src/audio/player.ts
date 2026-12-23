@@ -73,6 +73,16 @@ export function forgetListenPosition(key: StoryKey) {
   kv.set('listenPositions', positions).catch(() => {});
 }
 
+/** Another copy of a story starts listening at the same chapter (unless it was listened to itself). */
+export function copyListenPosition(from: StoryKey, to: StoryKey, r: ChapterRemap) {
+  const p = positions[from];
+  const next = p && !positions[to] ? remapPosition(p, { ...r, changed: true }) : undefined;
+  if (!next) return;
+  // The paragraphs may be cut differently there: from the start of the chapter.
+  positions = { ...positions, [to]: { ...next, index: 0 } };
+  kv.set('listenPositions', positions).catch(() => {});
+}
+
 /** Moves a story's listening position after its chapters were reordered or deleted. */
 function remapListenPosition(key: StoryKey, r: ChapterRemap) {
   const p = positions[key];

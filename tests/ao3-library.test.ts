@@ -282,7 +282,7 @@ describe('AO3 slots', () => {
       'Share',
       'Copy link',
       'Add to collection…',
-      'Mark all chapters read',
+      'Find on another site', 'Mark all chapters read',
       'Mark all unread',
       'Bookmark on AO3…',
       'Mark for later on AO3',

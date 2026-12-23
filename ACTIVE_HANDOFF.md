@@ -4,21 +4,23 @@
 > Rewrite this file at every wrap-up (`AGENT_ROOT.md`, Session Wrap-Up Protocol).
 
 **Updated**: 2026-12-23 · **Branch**: `claude/ficshelf-fanfiction-app` (repo root = the app)
-**Last code commit**: "Back up the whole library, imported and clipped stories too". Everything is pushed; nothing is
-half-done. **It isn't on the phone yet and needs a prebuild** (`app.json`: the `.ficshelf` file type).
+**Last code commit**: "Find a story on another site and bring your place along". Everything is pushed; nothing is
+half-done. **Everything since `a2e4ef2` isn't on the phone yet and
+needs a prebuild** (`app.json`: the `.ficshelf` file type). The user wants the install later ("let's keep building", 2026-12-23).
 
 ## State
 - **On the phone**: a Release build at `a2e4ef2` (2026-12-22), installed over the old copy; it opens and keeps
   running. The free profile runs out about **2026-12-28**: the app then stops opening until it's reinstalled
   (library kept, as long as the app isn't deleted).
-- **Checks at the last code commit**: tsc clean · jest 88 suites, 1486 passed, no todo · import
+- **Checks at the last code commit**: tsc clean · jest 91 suites, 1502 passed, no todo · import
   corpus 305 · lint clean (`check-keys: ok`) · iOS export bundles (~5.5 MB hbc) · clip-check 55/55 ·
   expo-doctor 21/21 (last run 2026-10-27).
 - **Built 2026-12-21 / 22, none of it tried by the user yet** (tests, synthetic pages, headless Chromium):
 
 | What | Commit | Details |
 |---|---|---|
-| Full backup and restore (not on the phone yet) | last code commit | `docs/import.md` §9 IMPX-2 |
+| Find on another site; new chapters by day (not on the phone yet) | last two code commits | `docs/polish_extras.md` POL-2, 6 |
+| Full backup and restore (not on the phone yet) | `c98c361` | `docs/import.md` §9 IMPX-2 |
 | Clipping leaves out chapters the story has | `a2e4ef2` | `docs/clipping/README.md` §4c, end |
 | Clipping reads on by scrolling where a site has no Next | `b7baaa3` | `docs/clipping/README.md` §4c |
 | Pictures saved with AO3 downloads; creators' styles in the reader | `f978d3f` | `docs/polish_extras.md` POL-3, 4 |
@@ -37,7 +39,7 @@ half-done. **It isn't on the phone yet and needs a prebuild** (`app.json`: the `
    site was never seen from the container (bot check, not to be worked around). Installed 2026-12-22; they were asked to
    remove the bad chapter (story ⋯ → Remove last chapter) and clip chapter 2 again: wait for that report. If it still repeats: open the
    chapter in FicShelf's browser → ⋯ → **What Clip sees** and paste the report. Locked chapters are meant to stop it.
-2. **Full backup** (chosen by the user 2026-12-23): offer to install it. On the phone check: Back up library makes a file and
+2. **Full backup** (chosen by the user 2026-12-23): the install waits for their word. On the phone check: Back up library makes a file and
    the share sheet saves it; opening it from Files shows FicShelf; Restore says what's in it. Never test by deleting the app.
 3. **AO3 login** (More → AO3 account → Log in): everything there but kudos and public comments depends on it.
    Watch for: the WebView's cookie not reaching native requests, a Cloudflare check on the login page, logged-in
@@ -47,8 +49,8 @@ half-done. **It isn't on the phone yet and needs a prebuild** (`app.json`: the `
 
 ## If the user just says "continue" or "keep building"
 - Phone results come first. Then ask which to build (AskUserQuestion, recommended first; they picked several
-  at once last time): find a story on another site (POL-2), updates by day
-  (POL-6), clean-up migration (POL-5), explicit react-test-renderer (POL-7).
+  at once last time): clean-up migration (POL-5: after they have a full backup), explicit react-test-renderer
+  (POL-7: changes packages, so `npm install` on the Mac). The list is nearly used up: suggest new ideas too.
 - Wattpad (P4 / P7) stays on hold until they say clipping is perfect. FicHub, the share extension and Novelpia
   only on request.
 

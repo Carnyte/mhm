@@ -157,6 +157,7 @@ export default function RootLayout() {
             <Stack.Screen name="messages/compose" options={{ presentation: 'modal', title: 'New message' }} />
             <Stack.Screen name="open" options={{ presentation: 'modal', title: 'Open link' }} />
             <Stack.Screen name="import" options={{ presentation: 'modal', title: 'Import' }} />
+            <Stack.Screen name="elsewhere" options={{ title: 'Find on another site' }} />
             <Stack.Screen name="backup" options={{ title: 'Back up library' }} />
             <Stack.Screen name="restore" options={{ presentation: 'modal', title: 'Restore' }} />
             <Stack.Screen name="help/share" options={{ title: 'Send links from Safari' }} />
