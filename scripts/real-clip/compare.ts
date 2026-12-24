@@ -47,7 +47,12 @@ export interface RunResult {
 }
 
 /** The site's own links to the chapters around ("Last Chapter  Next Chapter"): no part of the story; nor what a player says to old browsers. */
-const turning = (s: string) => !squash(s.replace(/\b(?:next|previous|prev|last|first)(?: (?:chapter|episode|part|page))?\b/gi, '')) || /\brequires? a modern (?:internet |web )?browser\b/i.test(s);
+const TURNS = /\b(?:next|previous|prev|last|first)(?: (?:chapter|episode|part|page))?\b/gi;
+const turning = (s: string) => {
+  const rest = s.replace(TURNS, '');
+  // "Next page 1 2 3".
+  return !squash(rest) || (rest !== s && !squash(rest.replace(/\d+/g, ''))) || /\brequires? a modern (?:internet |web )?browser\b/i.test(s);
+};
 
 /** Letters and digits only: spacing, quotes and dashes are changed by the cleanup on purpose. */
 const squash = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
@@ -140,7 +145,37 @@ const words = (ps: Piece[]) => ps.reduce((n, p) => n + p.words, 0);
 /** The chapter's name without its number: "Chapter 12: The Fall" → "The Fall". */
 const nameOf = (title: string) => title.replace(/^\s*(?:(?:chapter|chap\.?|ch\.?|episode|ep\.?|part)\s*)?\d{1,5}\s*(?:화|회)?\s*[.:–—-]*\s*/i, '');
 
-export function compareRun(saved: Saved[], pages: PageText[], expected?: number): RunResult {
+/** Several looks as one page, for a chapter that runs over several web pages. */
+function together(pages: PageText[]): PageText {
+  const out: PageText = { url: pages[0].url, title: pages.map((p) => p.title).join(' '), boxes: [], blocks: [] };
+  for (const p of pages) {
+    const n = out.boxes.length;
+    for (const [parent, name] of p.boxes) out.boxes.push([parent < 0 ? -1 : parent + n, name]);
+    for (const [box, text, heading, pinned] of p.blocks) out.blocks.push([box + n, text, heading, pinned]);
+  }
+  return out;
+}
+
+/** The looks a chapter is spread over: with some of its long paragraphs on each and none of them all. */
+function spread(keys: string[], pages: PageText[]): PageText | undefined {
+  const long = keys.filter((k) => k.length >= LONG);
+  const has = pages.map((p) => {
+    const { all } = linesOf(p);
+    return new Set(long.filter((k) => all.includes(k)));
+  });
+  const parts: number[] = [];
+  const found = new Set<string>();
+  pages.forEach((p, i) => {
+    // Another look at the same page, or only the site's own lines.
+    if (has[i].size < 3 || [...has[i]].filter((k) => !found.has(k)).length < 3) return;
+    has[i].forEach((k) => found.add(k));
+    parts.push(i);
+  });
+  return parts.length > 1 && has.every((h) => h.size < long.length) ? together(parts.map((i) => pages[i])) : undefined;
+}
+
+export function compareRun(saved: Saved[], looks: PageText[], expected?: number): RunResult {
+  const pages = [...looks, ...saved.flatMap((c) => spread(paragraphs(c.html).map(squash), looks) ?? [])];
   const lines = pages.map(linesOf);
   const keysOf = saved.map((c) => paragraphs(c.html).map(squash));
   const matches = saved.map((_, c) => {
@@ -217,7 +252,8 @@ export function compareRun(saved: Saved[], pages: PageText[], expected?: number)
   });
 
   const problems: string[] = [];
-  const numbers = saved.map((c) => clipChapterNumber(c.title));
+  // "1.1", "1.2", "2.1": parts and their chapters, which say nothing by the first number alone.
+  const numbers = saved.map((c) => (/(?:^|\s)\d+\.\d+\s*$/.test(c.title) ? undefined : clipChapterNumber(c.title)));
   const lengths = chapters.map((c) => c.words).sort((a, b) => a - b);
   const median = lengths[Math.floor(lengths.length / 2)] ?? 0;
   chapters.forEach((c, i) => {

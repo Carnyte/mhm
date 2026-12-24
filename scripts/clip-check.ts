@@ -424,7 +424,7 @@ async function main() {
 
     // The real test's own yardstick (scripts/real-clip): agrees with the good runs, notices every kind of damage.
     const savedOf = (x: { saved: string[]; text: string[]; urls: string[] }) => x.saved.map((t, i) => ({ title: t.split(' / ')[1], html: x.text[i], url: x.urls[i] }));
-    for (const [name, x] of Object.entries({ 'SPA reader': spa, 'page per chapter': plain, 'scrolling reader': scr, 'one address': boxed, 'Next puts it below': under })) {
+    for (const [name, x] of Object.entries({ 'SPA reader': spa, 'page per chapter': plain, 'scrolling reader': scr, 'one address': boxed, 'Next puts it below': under, 'chapter in pages, both links': both, 'chapter in pages, one Next': turn })) {
       const r = compareRun(savedOf(x), x.pages, x.saved.length);
       check(`yardstick: ${name} is whole`, r.ok, r.ok ? '' : verdict(r, true));
       const odd = checkChapters(savedOf(x).map((c) => chapterPrint(c.title, c.html)));

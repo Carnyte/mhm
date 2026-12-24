@@ -89,6 +89,13 @@ describe('on the page', () => {
     window.history.replaceState(null, '', '/');
   });
 
+  it('takes the writer’s “Next chapter” over the blog’s next post, and “(continued)” for a further page', () => {
+    // palewebserial.wordpress.com and literaturepage.com, 2026-12-24.
+    expect(find('<a href="/2020/a-side-post/" rel="next">Next →</a> <a href="/2020/lost-1-1/"><b>Next Chapter</b></a>')).toMatchObject({ label: 'Next Chapter', sure: true });
+    expect(find('<a href="/read/glass-5.html">Next: Chapter 4 (continued)</a>')).toMatchObject({ page: true });
+    expect(find('<a href="/read/glass-6.html">Next: Chapter 5</a>').page).toBeUndefined();
+  });
+
   it('not to the comments’ next page, and says so when Next is the next chapter', () => {
     const m = find('<a href="/c/6">Next chapter</a> <div class="comments"><a href="?page=2">Next page</a></div> <a href="/c/5?cpage=2#comments">Next page</a>');
     expect(m.label).toBe('Next chapter');

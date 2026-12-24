@@ -21,7 +21,7 @@
 | `npx expo-doctor` | **20/21** (11 patch mismatches; README still says 21/21) |
 | `npm run live-check -- --source ao3` | 5/5 last recorded (5 requests, 3 s apart; no browser needed) |
 | `npm run live-check` (FFN) | 17/17 last recorded (needs Chromium; `xvfb-run -a` headless) |
-| `npx tsx scripts/clip-check.ts` | 106/106 on 2026-12-24 (headless Chromium, synthetic pages and sites, no network) |
+| `npx tsx scripts/clip-check.ts` | 116/116 on 2026-12-24 (headless Chromium, synthetic pages and sites, no network) |
 
 README's Verification row says `1290 / 1290 pass` (P-UI1); keep it in step in the same commit as new tests (PLAN.md §4 / §5 carry the count too).
 Nothing native can be verified in the container: say what still needs a device test.
@@ -29,6 +29,8 @@ Nothing native can be verified in the container: say what still needs a device t
 ---
 
 ### 8.2 Test files (51) and counts at `5cc19e8`
+After the first live sites (99 files, 1589 tests): auto-clip +5 (error pages, thin pages, names on a story's own site), clip-parse +3, chapter-pages +2,
+real-clip +1 (robots.txt). `scripts/clip-check.ts` 116/116 (`HARD` has `aside` and `gate`); its runner is `scripts/real-clip/drive.ts` now.
 With pages that have no usual Next, and text that fades in or leaves the page off screen (99 files, 1579 tests): next-ways 19. `scripts/clip-check.ts`
 106/106: `hardPage`, eight kinds of site (`HARD`); 12 checks on the first seven failed before the fix.
 With chapters over several pages and text drawn on scrolling (98 files, 1560 tests): chapter-pages 10, auto-clip +1, clip-screen +1.

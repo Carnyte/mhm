@@ -183,7 +183,7 @@ export function nextScript(nonce: string, action: NextAction): string {
   function turnsPage(el, ls) {
     var href = el.tagName === 'A' ? el.getAttribute('href') || '' : '';
     if (/comment|review|repl(?:y|ies)/i.test(href)) return false;
-    for (var i = 0; i < ls.length; i++) if (C.pages.indexOf(trimArrows(ls[i].toLowerCase())) >= 0) return true;
+    for (var i = 0; i < ls.length; i++) if (C.pages.indexOf(trimArrows(ls[i].toLowerCase())) >= 0 || /[(\\[](?:continued|cont\\.?|cont['’]d)[)\\]]$/i.test(ls[i])) return true;
     if (!href || /^(?:#|javascript:)/i.test(href)) return false;
     var a = pageOf(location.href), b = pageOf(href);
     if (!a || !b) return false;
@@ -339,6 +339,7 @@ export function nextScript(nonce: string, action: NextAction): string {
       var label = clip(ls[0] || el.getAttribute('rel') || '', 40);
       var c = { el: el, label: label, tag: el.tagName.toLowerCase(), kind: el.tagName === 'A' ? 'link' : 'button', score: score, order: i, y: top(el) };
       if (score > 0 && turnsPage(el, ls)) c.page = true;
+      if (named) c.named = true;
       if (LOCK.test(ls.join(' ')) || LOCK.test(nearby(el))) c.locked = true;
       else if (hidden(el)) c.hidden = true;
       else if (disabled(el)) c.disabled = true;
@@ -450,6 +451,12 @@ export function nextScript(nonce: string, action: NextAction): string {
       if (others.length && !usable.length) barred = others[0].label;
     }
     var best = usable[0];
+    // A blog's own "Next →" goes to the next post; where the writer says "Next chapter" somewhere else, that's the way.
+    if (best && !best.head && !CHAPTERISH.test(best.label)) {
+      for (i = 1; i < usable.length; i++) {
+        if (usable[i].named && usable[i].el.href && best.el.href && usable[i].el.href !== best.el.href && CHAPTERISH.test(usable[i].label)) { best = usable[i]; break; }
+      }
+    }
     // The rest of this chapter before the next one.
     for (i = 0; i < usable.length; i++) if (usable[i].page) { best = usable[i]; break; }
     var m = { url: location.href, title: document.title || '', found: !!best, candidates: usable.length, fp: fingerprint(), lock: lockSignals() };

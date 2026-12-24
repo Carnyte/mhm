@@ -28,7 +28,7 @@ chapter once, under its own name and number, without the boxes around it; or Fic
 |---|---|
 | m.webnovel.com | **Clipped for real**: 10 chapters in a row and 19 more, compared with the site's own text (`README.md`, end). No locked chapter seen |
 | global.novelpia.com | **Clipped for real**: episodes 1 to 10 of one story, not logged in, each compared with the page (G-5 below). No locked or login-only episode met |
-| Any other site | Made-up pages only (`scripts/clip-check.ts`, 106 checks) |
+| Any other site | Made-up pages only (`scripts/clip-check.ts`, 116 checks) |
 
 "Supported" means the first row: run by the app on the site itself and compared. Made-up pages keep it working; they don't prove it.
 
@@ -74,6 +74,10 @@ On the Mac, in `~/ficshelf`: `node scripts/real-clip/run.mjs https://…` (2026-
 |---|---|---|---|
 | 2026-12-23 | m.webnovel.com | `548850f` | By hand: 10 in a row and 19 more, `README.md` end. Not run again with the tool since `turnsPage` |
 | 2026-12-23 | global.novelpia.com/viewer/833813 | `4711650` | **OK**: 10 of 10 (4 fresh, 4 continued, 2 in the visible browser), nothing missing, repeated, added or misnamed. Next is a "Next Chapter" button; text in `div.viewer-contents`; titles as the site has them ("Ch.2 : #2 …"). The first look came before the text had loaded; the run waited for it |
+| 2026-12-24 | global.novelpia.com/viewer/833813 | `91aa38a` | **OK** again, 10 of 10, after the capture, Next and runner changed; the app's own check: nothing odd |
+| 2026-12-24 | parahumans.wordpress.com (Worm) | `91aa38a` | **OK**, 10 of 10, "Interlude 1" and a new part included |
+| 2026-12-24 | etc.usf.edu/lit2go (Alice) | `91aa38a` | **OK**, 10 of 10 |
+| 2026-12-24 | unsongbook.com | `91aa38a` | 10 of 10 whole. The verdict said NOT OK for 3 paragraphs of chapter 5 again in the interlude after it: they stand on the site's page too. Chapter 5 is really 11,107 words; its comments stayed out |
 
 ## Page patterns
 Seen on a real site: Next puts the chapter below · title and address follow the scroll · headings without numbers · "Story Chapter N - Name"
@@ -90,7 +94,17 @@ It isn't the app: only `run.mjs` makes a site count. Not for Novelpia.
   (refuse the container's browser); Wikisource from the container (429 for its shared address). Syosetu: said not to allow copying whole texts.
 - What the first real sites showed, all fixed the same day: an error page (429) saved as a chapter (`siteError`, `onHttpError`); a patrons-only notice saved as one, as
   the site keeps its whole reader in an `<aside>` (`aSidebar`); a pop-up's 49 words saved as one (looked at again, then `MESSAGES.empty`); serials named after
-  their first chapter ("Gestation 1.1" for Worm: `site`, `storyNamed`); author and site in the story's name (between bars).
+  their first chapter ("Gestation 1.1" for Worm: `site`, `storyNamed`); author and site in the story's name (between bars); "Chapter 1 (continued)" taken for a new
+  chapter; a run ending at a part with a name of its own (`sure`: the site calls it the next chapter, or only the last number goes one on); a blog's next post
+  taken before the writer's "Next Chapter"; Russian "Дальше" not known; a landing page of headings and buttons saved (`thin`).
+
+| Site (first look, 4 chapters, 2026-12-24) | Result |
+|---|---|
+| hpmor.com, unsongbook.com, parahumans.wordpress.com (Worm), etc.usf.edu/lit2go | whole |
+| palewebserial.wordpress.com (Pale) | whole, by the writer's own Next; named after its first part ("Blood Run Cold"), the page says no better |
+| literaturepage.com | whole, its pages joined; a few of the site's own lines stay in each page |
+| ilibrary.ru (Russian) | whole; two of four chapters have the site's footer at the end |
+| wanderinginn.com | chapter 1 whole; from the second on patrons only, where it now stops |
 
 ### No usual Next (2026-12-24, made-up pages only)
 Before: the run ended after one chapter as if the story were over. `otherWays()` in `nextScript.ts`, only when there's no Next, not even a disabled one, in this order:

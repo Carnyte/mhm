@@ -125,6 +125,7 @@ every open question with its default. The user's next install is T2 (prebuild) b
 | 2026-12-23 | — | "in our phase 1 put the fact that we want something like a global clipping tool, so more tests and more building is required": P-CLIP4 made the first phase (`docs/clipping/p-clip4.md`) |
 | 2026-12-23 | — | "continue on phase one, heres the link" (Novelpia viewer 833813): the real test built as a tool. "go ahead" to running it on their Mac: Novelpia 10 of 10 chapters whole |
 | 2026-12-23 | — | Offered the install with the "NEXT CHAPTER" fix: "i want to keep building for now". Built: clips that check themselves (G-2) |
+| 2026-12-24 | 91aa38a | "try finding some yourself, browse them and start clipping", then "access to mac is restored": Claude picked sites whose robots.txt allows it; Novelpia, Worm, Unsong and Lit2Go whole in the app on their Mac |
 
 ---
 
