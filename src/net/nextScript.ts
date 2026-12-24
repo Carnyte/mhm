@@ -87,7 +87,12 @@ export const LOCK_PATTERN =
 
 /** A text block that says the chapter is locked in so many words (story prose rarely does). */
 export const LOCKED_TEXT_PATTERN =
-  '(?:unlock|purchase|buy) (?:this|the|next)? ?(?:chapter|episode|part)|(?:chapter|episode) (?:is )?locked|(?:log|sign) ?in to (?:read|continue|view|unlock)|subscribe to (?:read|continue)|이용권|구매하|결제하|로그인 후|購入して|解锁本章|购买本章|購買本章';
+  '(?:unlock|purchase|buy) (?:this|the|next)? ?(?:chapter|episode|part)|(?:chapter|episode) (?:is )?locked|(?:log|sign) ?in to (?:read|continue|view|unlock)|subscribe to (?:read|continue)|이용권|구매하|결제하|로그인 후|購入して|解锁本章|购买本章|購買本章' +
+  // A teaser's end: always about this chapter, since a story has rooms "for members only" too.
+  '|(?:rest|remainder) of this (?:chapter|episode)\\b[^.!?]{0,60}\\b(?:members?|subscribers?|patrons?|premium|vip|log(?:ged)? ?in|sign(?:ed)? ?in|app)\\b' +
+  '|\\bthis (?:chapter|episode) is (?:only |exclusively )?(?:available |reserved |exclusive )?(?:only )?(?:for|to|in) (?:our |the )?(?:members?|subscribers?|patrons?|premium|vip|app)\\b' +
+  '|\\b(?:members?|subscribers?|patrons?|premium|vip)[- ]only (?:chapter|episode)\\b' +
+  '|\\bto (?:read|see|unlock) the (?:(?:rest|remainder) of (?:this|the) |full )(?:chapter|episode)\\b';
 
 export const NEXT_SCORE_MIN = 30;
 
@@ -274,7 +279,8 @@ export function nextScript(nonce: string, action: NextAction): string {
       // marked as a lock notice or say so in so many words, and not as a parent's sum of them.
       var m = control || LOCK_HINT.test(names(el)) ? t.match(LOCK) : t.match(STRONG);
       if (!m) continue;
-      if (!control && (el.children.length > 3 || el.querySelector('a,button,[role=button],input'))) continue;
+      // "<p><a>Subscribe</a> to read the rest of this chapter</p>" is one notice, not a box of controls.
+      if (!control && (el.children.length > 3 || (!(el.tagName === 'P' && /(?:this|the|full) (?:chapter|episode)/i.test(t) && !/comment|review/i.test(t)) && el.querySelector('a,button,[role=button],input')))) continue;
       if (el.closest(CHROME) || inside(el, COMMENTS) || (control && inList(el)) || hidden(el)) continue;
       out.push(control ? clip(t, 40) : 'notice: ' + m[0].toLowerCase());
     }
@@ -313,6 +319,91 @@ export function nextScript(nonce: string, action: NextAction): string {
     list.sort(function (a, b) { return b.score - a.score || b.y - a.y || b.order - a.order; });
     return list;
   }
+  // ---- pages without a Next of the usual kind: only looked at when there's none ----
+  var NUM = /(?:chapter|chap\\.?|\\bch\\.?|episode|\\bep\\.?|part|capítulo|chapitre|kapitel|глава|bölüm|chương)\\s*#?(\\d{1,5})\\b|第\\s*(\\d{1,5})\\s*[章话話回]|(\\d{1,5})\\s*(?:화|회)/i;
+  function numberIn(s, bare) {
+    var m = NUM.exec(s) || (bare ? /^\\s*#?(\\d{1,5})(?:\\s*[.:–—-]|\\s*$)/.exec(s) : null);
+    return m ? Number(m[1] || m[2] || m[3]) : -1;
+  }
+  function parts(href) {
+    var u;
+    try { u = new URL(href, location.href); } catch (e) { return null; }
+    if (!/^https?:$/.test(u.protocol)) return null;
+    var path = u.pathname.replace(/\\/$/, ''), cut = path.lastIndexOf('/');
+    return { host: u.host, dir: path.slice(0, cut + 1), last: path.slice(cut + 1), query: u.search };
+  }
+  // Another page of the same story, by its address: same folder, or the same page asked for with one other value.
+  function sibling(href) {
+    var a = parts(location.href), b = href && !/^(?:#|javascript:)/i.test(href) ? parts(href) : null;
+    if (!a || !b || a.host !== b.host || a.dir !== b.dir) return null;
+    if (a.last !== b.last) return { from: a.last, to: b.last };
+    var x = a.query.slice(1).split('&'), y = b.query.slice(1).split('&'), diff = [];
+    if (x.length !== y.length) return null;
+    for (var i = 0; i < x.length; i++) if (x[i] !== y[i]) diff.push(i);
+    return diff.length === 1 ? { from: x[diff[0]], to: y[diff[0]] } : null;
+  }
+  // The number of the chapter on screen: the page's title, else its headings.
+  function hereNumber() {
+    var n = numberIn(document.title);
+    var hs = document.querySelectorAll('h1,h2');
+    for (var i = 0; n < 0 && i < hs.length; i++) if (!hs[i].closest(CHROME) && !hidden(hs[i])) n = numberIn(squash(hs[i].textContent));
+    return n;
+  }
+  function paid(el) {
+    var row = el.closest('li,tr') || el;
+    return LOCK.test(squash(row.textContent).slice(0, 200)) || !!row.querySelector('[class*=lock],[class*=coin],[class*=premium]') || /(?:^|[-_ ])(?:un)?(?:lock|locked|premium|paid|vip)(?:$|[-_ ])/i.test(names(row) + ' ' + names(el));
+  }
+  function otherWays() {
+    var out = [], i, el, n = hereNumber();
+    // "Next" in an element of no special kind that takes clicks (its innermost one: a click there reaches them all).
+    var plain = document.querySelectorAll('div,span,p,li,i,b,strong');
+    for (i = 0; i < plain.length; i++) {
+      el = plain[i];
+      var t = el.childElementCount ? '' : squash(el.textContent);
+      if (!t || t.length > 40 || !isNext(t) || getComputedStyle(el).cursor !== 'pointer' || el.closest('a,button') || inside(el, COMMENTS) || inside(el, /slick|swiper|carousel|slider/i)) continue;
+      if (hidden(el) || disabled(el)) continue;
+      out.push({ el: el, label: t, tag: el.tagName.toLowerCase(), kind: 'button', score: 35, locked: LOCK.test(nearby(el)) });
+    }
+    if (out.length) return out;
+    // The chapter after this one by its number: a link (a chapter list, "Chapter 5: Dusk" under the text) or a list to pick from.
+    if (n >= 0) {
+      var selects = document.querySelectorAll('select');
+      for (i = 0; i < selects.length; i++) {
+        var opts = selects[i].options, at = selects[i].selectedIndex;
+        if (opts.length < 2 || at < 0 || inside(selects[i], COMMENTS) || /font|size|theme|speed|voice|lang/i.test(names(selects[i]) + ' ' + (selects[i].name || '')) || numberIn(opts[at].text, true) !== n) continue;
+        for (var o = 0; o < opts.length; o++) {
+          if (numberIn(opts[o].text, true) !== n + 1 || opts[o].disabled) continue;
+          out.push({ el: selects[i], pick: o, label: clip(squash(opts[o].text), 40), tag: 'select', kind: 'button', score: 32, locked: LOCK.test(opts[o].text) });
+          break;
+        }
+      }
+      var links = document.querySelectorAll('a[href]');
+      for (i = 0; i < links.length; i++) {
+        el = links[i];
+        if (!sibling(el.getAttribute('href')) || inside(el, COMMENTS)) continue;
+        var label = labels(el)[0] || squash(el.textContent);
+        // "Iron Harbour, Chapter 13" is another story's: the number comes first in a story's own list.
+        if (numberIn(label, true) !== n + 1 || label.search(/\\d/) > 16) continue;
+        // In a closed chapter list a link is as good; one hidden by itself is a trap.
+        var list = hidden(el) ? el.closest('ul,ol,table') : null;
+        if (hidden(el) && !(list && list.querySelectorAll('a[href]').length >= 3 && hidden(list))) continue;
+        out.push({ el: el, label: clip(label, 40), tag: 'a', kind: 'link', score: 33, locked: paid(el) });
+      }
+    }
+    if (out.length) return out;
+    // An arrow without any label, to the address one number on.
+    var arrows = document.querySelectorAll('a[href]');
+    for (i = 0; i < arrows.length; i++) {
+      el = arrows[i];
+      var s = labels(el).length ? null : sibling(el.getAttribute('href'));
+      var r = el.getBoundingClientRect();
+      // Bigger than a button is a story's cover.
+      if (!s || !el.querySelector('svg,img,i,span') || r.width > 160 || r.height > 90 || hidden(el) || inside(el, COMMENTS)) continue;
+      var a = /^(.*?)(\\d{1,9})(\\D*)$/.exec(s.from), b = /^(.*?)(\\d{1,9})(\\D*)$/.exec(s.to);
+      if (a && b && a[1] === b[1] && a[3] === b[3] && Number(b[2]) === Number(a[2]) + 1) out.push({ el: el, label: '(arrow)', tag: 'a', kind: 'link', score: 31, locked: LOCK.test(nearby(el)) });
+    }
+    return out;
+  }
   try {
     var all = candidates();
     var usable = [];
@@ -322,12 +413,22 @@ export function nextScript(nonce: string, action: NextAction): string {
       if (all[i].disabled) off++;
       else if (!all[i].hidden && !all[i].locked) usable.push(all[i]);
     }
+    var barred = '';
+    if (!usable.length && !off) {
+      var others = otherWays();
+      all = all.concat(others);
+      for (i = 0; i < others.length; i++) if (!others[i].locked) usable.push(others[i]);
+      if (others.length && !usable.length) barred = others[0].label;
+    }
     var best = usable[0];
     // The rest of this chapter before the next one.
     for (i = 0; i < usable.length; i++) if (usable[i].page) { best = usable[i]; break; }
     var m = { url: location.href, title: document.title || '', found: !!best, candidates: usable.length, fp: fingerprint(), lock: lockSignals() };
     if (best) { m.label = best.label; m.kind = best.kind; m.score = best.score; if (best.page) m.page = true; }
     else if (off) m.disabled = true;
+    // The next chapter is there and costs something: that's no end of the story.
+    // Said only when it's to be pressed: the chapter on screen isn't locked.
+    else if (barred && C.action === 'press' && !m.lock.length) m.lock.push(barred);
     var bot = botCheck();
     if (bot) m.bot = bot;
     if (botWidget()) m.botWidget = true;
@@ -345,6 +446,11 @@ export function nextScript(nonce: string, action: NextAction): string {
       post(m);
       if (best) {
         if (best.head) location.assign(best.el.href);
+        else if (best.pick != null) {
+          best.el.selectedIndex = best.pick;
+          best.el.dispatchEvent(new Event('input', { bubbles: true }));
+          best.el.dispatchEvent(new Event('change', { bubbles: true }));
+        }
         else best.el.click();
       }
       return;

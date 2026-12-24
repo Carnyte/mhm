@@ -37,6 +37,8 @@ export interface ClipTiming {
   maxElements?: number;
   /** Longest scroll through a page whose paragraphs are only filled in once they're nearly on screen (ms). */
   maxFillMs?: number;
+  /** Longest walk down a page that keeps only the text near the screen (ms). */
+  maxGatherMs?: number;
   /** Only text that wasn't on the page at an earlier capture (readers that add chapters as you scroll). */
   fresh?: boolean;
 }
@@ -51,6 +53,7 @@ export function clipScript(nonce: string, maxChars: number = MAX_CLIP_CHARS, tim
     maxWaitMs: timing.maxWaitMs ?? 4000,
     maxElements: timing.maxElements ?? 50_000,
     maxFillMs: timing.maxFillMs ?? 5000,
+    maxGatherMs: timing.maxGatherMs ?? 7000,
     fresh: !!timing.fresh,
     key: SEEN_KEY,
   };
@@ -206,6 +209,8 @@ export function clipScript(nonce: string, maxChars: number = MAX_CLIP_CHARS, tim
       var path = pathOf(extras[x].el, live);
       extras[x].copy = path ? follow(path, root) : null;
     }
+    var long = gathered && attached(gathered.box, live) ? pathOf(gathered.box, live) : null;
+    var place = long ? follow(long, root) : null;
     var old = [];
     if (C.fresh && liveBody && copyBody) readBefore(liveBody, copyBody, old);
     if (liveBody && copyBody) markHidden(liveBody, copyBody, drop);
@@ -213,6 +218,15 @@ export function clipScript(nonce: string, maxChars: number = MAX_CLIP_CHARS, tim
     if (liveBody) remember(liveBody, hiddenLive);
     takeOut(old);
     for (var i = 0; i < drop.length; i++) if (drop[i].parentNode) drop[i].parentNode.removeChild(drop[i]);
+    if (place && attached(place, root)) {
+      while (place.firstChild) place.removeChild(place.firstChild);
+      var read = memory();
+      read.prints = read.prints || {};
+      for (i = 0; i < gathered.nodes.length; i++) {
+        place.appendChild(gathered.nodes[i]);
+        read.prints[gathered.prints[i]] = 1;
+      }
+    }
     for (x = 0; x < extras.length; x++) {
       var ex = extras[x];
       if (!ex.copy || !attached(ex.copy, root)) continue;
@@ -285,13 +299,118 @@ export function clipScript(nonce: string, maxChars: number = MAX_CLIP_CHARS, tim
     }
     return out.length < 3 ? [] : out;
   }
+  // Paragraphs with text that are see-through, side by side with one another: they may fade in once they're on screen
+  // (or never: a decoy, which then stays out).
+  function clears() {
+    var ps = document.body ? document.body.querySelectorAll('p,div') : [], parents = [], lists = [], out = [];
+    for (var i = 0; i < ps.length; i++) {
+      var e = ps[i];
+      if (!/\\S/.test(e.textContent) || e.querySelector('p,div') || getComputedStyle(e).opacity !== '0') continue;
+      var k = parents.lastIndexOf(e.parentNode);
+      if (k < 0) { k = parents.push(e.parentNode) - 1; lists.push([]); }
+      lists[k].push(e);
+    }
+    for (i = 0; i < lists.length; i++) if (lists[i].length >= 3) out = out.concat(lists[i]);
+    return out;
+  }
   var blank = 0;
+  // Readers that keep only the text near the screen in the page: what each place held while going down, in order.
+  var gathered = null;
+  function mainBox() {
+    var ps = document.body ? document.body.querySelectorAll('p,div') : [], parents = [], sums = [], best = -1;
+    for (var i = 0; i < ps.length; i++) {
+      if (ps[i].querySelector('p,div')) continue;
+      var k = parents.lastIndexOf(ps[i].parentNode);
+      if (k < 0) { k = parents.push(ps[i].parentNode) - 1; sums.push(0); }
+      sums[k] += ps[i].textContent.length;
+      if (best < 0 || sums[k] > sums[best]) best = k;
+    }
+    return best >= 0 && sums[best] > 200 ? parents[best] : null;
+  }
+  // Room for much more text than there is: a spacer, padding or a fixed height around paragraphs placed by hand.
+  function windowed(box) {
+    var screen = window.innerHeight || 600, cs = getComputedStyle(box), room = box.getBoundingClientRect().height;
+    if (parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) > screen) return true;
+    var kids = [].concat(Array.prototype.slice.call(box.children), box.parentElement ? Array.prototype.slice.call(box.parentElement.children) : []);
+    var placed = 0, sum = 0;
+    for (var i = 0; i < kids.length; i++) {
+      var h = kids[i].getBoundingClientRect().height, media = kids[i].querySelector('img,video,canvas,iframe,svg,picture') || /^(?:IMG|VIDEO|CANVAS|IFRAME|SVG|PICTURE)$/i.test(kids[i].tagName);
+      if (h > screen && !media && !/\\S/.test(kids[i].textContent)) return true;
+      if (kids[i].parentNode === box) { sum += h; if (getComputedStyle(kids[i]).position === 'absolute') placed++; }
+    }
+    return placed >= 3 && room > screen * 1.5 && room > sum * 1.5;
+  }
+  function printOf(s) {
+    s = s.replace(/\\s+/g, ' ').trim();
+    var h = 2166136261;
+    for (var i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0;
+    return s.length + ':' + h;
+  }
+  function gather(next) {
+    var box = mainBox();
+    if (!box || C.fresh || !windowed(box)) return next();
+    var inert = document.createElement('template').content.ownerDocument || document;
+    var own = null;
+    for (var e = box; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 50) { own = e; break; }
+    }
+    var page = document.scrollingElement || document.documentElement;
+    function top() { return own ? own.scrollTop : window.pageYOffset; }
+    function go(y) { if (own) own.scrollTop = y; else window.scrollTo({ left: x, top: y, behavior: 'instant' }); }
+    var x = window.pageXOffset, was = top(), end = Date.now() + C.maxGatherMs, prints = [], nodes = [], gaps = 0;
+    function take() {
+      var now = [];
+      for (var i = 0; i < box.children.length; i++) {
+        var k = box.children[i];
+        if (/\\S/.test(k.textContent) && !isHidden(k)) now.push({ el: k, y: k.getBoundingClientRect().top, print: printOf(k.textContent) });
+      }
+      now.sort(function (a, b) { return a.y - b.y; });
+      if (!now.length) return;
+      // Where what's shown now carries on from what was taken: the longest stretch both have.
+      var from = 0, joined = !prints.length;
+      for (var s = Math.max(0, prints.length - now.length); s < prints.length && !joined; s++) {
+        var same = true;
+        for (var j = s; j < prints.length && same; j++) same = prints[j] === now[j - s].print;
+        if (same) { from = prints.length - s; joined = true; }
+      }
+      // Still what was taken last, or a part of it.
+      if (!joined && prints.join(' ').indexOf(now.map(function (n) { return n.print; }).join(' ')) >= 0) return;
+      if (!joined) gaps++;
+      for (var n = from; n < now.length; n++) {
+        var copy = inert.importNode(now[n].el, true), hid = [];
+        markHidden(now[n].el, copy, hid);
+        for (var d = 0; d < hid.length; d++) if (hid[d].parentNode) hid[d].parentNode.removeChild(hid[d]);
+        prints.push(now[n].print);
+        nodes.push(copy);
+      }
+    }
+    var shown = box.children.length;
+    go(Math.max(0, top() + box.getBoundingClientRect().top - (own ? own.getBoundingClientRect().top : 0) - 50));
+    setTimeout(function step() {
+      try {
+        take();
+        var view = own ? own.clientHeight : window.innerHeight;
+        var low = box.isConnected ? box.getBoundingClientRect().bottom - (own ? own.getBoundingClientRect().bottom : window.innerHeight) : 0;
+        var left = (own || page).scrollHeight - view - top();
+        if (low > 4 && left > 4 && Date.now() < end) { go(top() + view * 0.6); return setTimeout(step, 90); }
+        if (nodes.length > shown) gathered = { box: box, nodes: nodes, prints: prints };
+        if (gathered && low > 4 && left > 4) gaps++;
+        if (gathered) blank += gaps;
+        go(was);
+      } catch (e) { gathered = null; }
+      setTimeout(next, 90);
+    }, 120);
+  }
   // Goes down to them one after the other, as a reader would, then back to where the page was.
   function fill(next) {
-    var list = blanks();
+    var faint = clears(), list = blanks().concat(faint);
     if (!list.length) return next();
+    list.sort(function (a, b) { return a.getBoundingClientRect().top - b.getBoundingClientRect().top; });
     var x = window.pageXOffset, y = window.pageYOffset, end = Date.now() + C.maxFillMs, filled = 0, still = 0, at = 0, since = 0;
-    function empty(e) { return e.isConnected && !/[^ \\t\\r\\n]/.test(e.textContent) && !e.childElementCount; }
+    function empty(e) {
+      if (!e.isConnected) return false;
+      return faint.indexOf(e) >= 0 ? getComputedStyle(e).opacity === '0' : !/[^ \\t\\r\\n]/.test(e.textContent) && !e.childElementCount;
+    }
     (function step() {
       while (at < list.length && !empty(list[at])) { at++; filled++; since = 0; }
       // Nothing ever comes: they're gaps, not text.
@@ -302,7 +421,7 @@ export function clipScript(nonce: string, maxChars: number = MAX_CLIP_CHARS, tim
         } else if (Date.now() - since > 600) { at++; still++; since = 0; }
         return setTimeout(step, 60);
       }
-      if (filled) for (var i = 0; i < list.length; i++) if (empty(list[i])) blank++;
+      if (filled) for (var i = 0; i < list.length; i++) if (faint.indexOf(list[i]) < 0 && empty(list[i])) blank++;
       window.scrollTo({ left: x, top: y, behavior: 'instant' });
       next();
     })();
@@ -334,7 +453,7 @@ export function clipScript(nonce: string, maxChars: number = MAX_CLIP_CHARS, tim
       clearTimeout(quiet);
       clearTimeout(cap);
       if (observer) observer.disconnect();
-      try { fill(send); } catch (e) { send(); }
+      try { fill(function () { gather(send); }); } catch (e) { send(); }
     };
     var cap = setTimeout(finish, C.maxWaitMs);
     var settle = function () {

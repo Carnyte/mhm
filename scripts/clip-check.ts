@@ -205,6 +205,43 @@ ${n < 2 ? `<a href="/lazy/${n + 1}">Next chapter</a>` : ''}
 <script>var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting && !e.target.textContent) e.target.textContent = 'Z${n} paragraph ' + e.target.getAttribute('data-i') + ' ${LOREM}.'; }); }, { rootMargin: '200px' });
 document.querySelectorAll('p').forEach(function (p) { io.observe(p); });</script></body></html>`;
 
+/**
+ * One page per chapter, three chapters, each with one thing that makes it hard:
+ * 'list': no Next, only the story's chapter list with this chapter marked; 'pick': only a <select> of chapters; 'icon': Next is an
+ * arrow drawing without any label; 'div': Next is a <div> with a listener; 'fade': paragraphs are see-through until scrolled
+ * to; 'window': only the paragraphs near the screen are in the page, the others are taken out again; 'teaser': chapter 3
+ * shows two paragraphs and a notice to subscribe; 'paid': chapter 3 has a price in the chapter list, the only way on.
+ */
+const HARD = ['list', 'pick', 'icon', 'div', 'fade', 'window', 'teaser', 'paid'] as const;
+type Hard = (typeof HARD)[number];
+const hardPage = (kind: Hard, n: number) => {
+  const on = n < 3 ? `/${kind}/${n + 1}` : '';
+  const para = (i: number) => `<p data-i="${i}">H${n} paragraph ${i} ${LOREM}. ${LOREM}.</p>`;
+  const all = Array.from({ length: 30 }, (_, i) => para(i));
+  const names = ['', 'One', 'Two', 'Three'];
+  const next: Record<Hard, string> = {
+    list: `<div class="toc"><h3>Chapters</h3><ul>${[1, 2, 3].map((k) => `<li${k === n ? ' class="active"' : ''}><a href="/list/${k}">Chapter ${k}: ${names[k]}</a></li>`).join('')}</ul></div>`,
+    pick: `<select id="jump" onchange="location.href = this.value">${[1, 2, 3].map((k) => `<option value="/pick/${k}"${k === n ? ' selected' : ''}>Chapter ${k}: ${names[k]}</option>`).join('')}</select>`,
+    icon: `<div class="tools">${n > 1 ? `<a class="arrow" href="/icon/${n - 1}"><svg width="20" height="20"><path d="M15 5l-7 7 7 7"/></svg></a>` : ''}<a class="arrow" href="/icon"><svg width="20" height="20"><path d="M3 3h9"/></svg></a>${on ? `<a class="arrow" href="${on}"><svg width="20" height="20"><path d="M5 5l7 7-7 7"/></svg></a>` : ''}</div>`,
+    div: on ? `<div class="bar"><div class="c1x" id="go" style="cursor:pointer"><span>Next</span></div></div><script>document.getElementById('go').addEventListener('click', function () { location.href = '${on}'; });</script>` : '',
+    fade: on ? `<a href="${on}">Next chapter</a>` : '',
+    window: on ? `<a href="${on}">Next chapter</a>` : '',
+    teaser: on ? `<a href="${on}">Next chapter</a>` : '',
+    paid: `<ul>${[1, 2, 3].map((k) => `<li><a href="/paid/${k}">Chapter ${k}: ${names[k]}</a>${k === 3 ? ' <span>12 coins</span>' : ''}</li>`).join('')}</ul>`,
+  };
+  const text = kind === 'window' ? '' : kind === 'teaser' && n === 3 ? `${para(0)}${para(1)}<div class="gate"><p>The rest of this chapter is for members only.</p><a href="/join">Become a member</a></div>` : all.join('');
+  const script =
+    kind === 'fade'
+      ? `var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) e.target.classList.add('in'); }); }); document.querySelectorAll('.text p').forEach(function (p) { io.observe(p); });`
+      : kind === 'window'
+        ? `var ALL = ${JSON.stringify(all)}, H = 150, box = document.querySelector('.text'); box.style.cssText = 'position:relative;height:' + ALL.length * H + 'px';
+function draw() { var from = Math.max(0, Math.floor((pageYOffset - box.offsetTop) / H) - 2), to = Math.min(ALL.length, from + Math.ceil(innerHeight / H) + 4); box.innerHTML = ALL.slice(from, to).join(''); Array.prototype.forEach.call(box.children, function (p, k) { p.style.cssText = 'position:absolute;margin:0;overflow:hidden;height:' + H + 'px;top:' + (from + k) * H + 'px'; }); }
+addEventListener('scroll', draw); draw();`
+        : '';
+  return `<!DOCTYPE html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fern Hollow - Chapter ${n}: ${names[n]}</title><style>p { font-size: 18px } ${kind === 'fade' ? '.text p { opacity: 0; transition: opacity .3s } .text p.in { opacity: 1 }' : ''}</style></head><body>
+<article><h1>Chapter ${n}: ${names[n]}</h1><div class="text">${text}</div></article>${next[kind]}<script>${script}</script></body></html>`;
+};
+
 /** The runner on a real page: the app's scripts injected as web.tsx does, saving into memory. */
 async function runOn(ctx: BrowserContext, url: string, count: number, background = false, resume?: { chapters: number; lastTitle: string }): Promise<{ status: AutoClipStatus; saved: string[]; text: string[]; urls: string[]; waits: number; pages: PageText[] }> {
   const page: Page = await ctx.newPage();
@@ -410,13 +447,14 @@ async function main() {
       const scroll = u.hostname === 'scroll.example.test' ? (u.pathname === '/box' ? 'box' : u.pathname === '/scroll/1' ? 'address' : null) : null;
       const paged = u.pathname.match(/^\/(both|turn)\/(\d)$/);
       const lazy = u.pathname.match(/^\/lazy\/(\d)$/);
-      const body = paged ? pagedPage(paged[1] as 'both' | 'turn', Number(paged[2]), Number(u.searchParams.get('page') ?? 1)) : lazy ? lazyPage(Number(lazy[1])) : u.hostname === 'under.example.test' && u.pathname === '/under/3' ? underPage() : scroll ? scrollPage(scroll) : u.hostname === 'spa.example.test' && u.pathname === '/viewer' ? SPA : m ? (m[1] === 's' ? staticPage(Number(m[2]), 3) : cfPage(Number(m[2]))) : null;
+      const hard = u.hostname === 'hard.example.test' ? u.pathname.match(/^\/([a-z]+)\/([1-3])$/) : null;
+      const body = hard ? hardPage(hard[1] as Hard, Number(hard[2])) : paged ? pagedPage(paged[1] as 'both' | 'turn', Number(paged[2]), Number(u.searchParams.get('page') ?? 1)) : lazy ? lazyPage(Number(lazy[1])) : u.hostname === 'under.example.test' && u.pathname === '/under/3' ? underPage() : scroll ? scrollPage(scroll) : u.hostname === 'spa.example.test' && u.pathname === '/viewer' ? SPA : m ? (m[1] === 's' ? staticPage(Number(m[2]), 3) : cfPage(Number(m[2]))) : null;
       return body ? route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body }) : route.fulfill({ status: 404, body: 'not here' });
     });
       return sites;
     };
     // Each on a page of its own, side by side (the scrolling ones wait for real).
-    const [spa, plain, capped, cf, bgSpa, bgPlain, scr, fg, boxed, again, under, onward, both, turn, lazy, onlyOne] = await Promise.all([
+    const [spa, plain, capped, cf, bgSpa, bgPlain, scr, fg, boxed, again, under, onward, both, turn, lazy, onlyOne, ...hard] = await Promise.all([
       runOn(await newSites(), 'https://spa.example.test/viewer', 10),
       runOn(await newSites(), 'https://static.example.test/s/1', 10),
       runOn(await newSites(), 'https://static.example.test/s/1', 2),
@@ -433,6 +471,7 @@ async function main() {
       runOn(await newSites(), 'https://paged.example.test/turn/1', 2000, true),
       runOn(await newSites(), 'https://lazy.example.test/lazy/1', 2000, true),
       runOn(await newSites(), 'https://paged.example.test/turn/1', 1),
+      ...HARD.map(async (kind) => runOn(await newSites(), `https://hard.example.test/${kind}/1`, 2000, true)),
     ]);
     check('SPA reader: 3 chapters saved in order', spa.saved.join(' | ') === 'Glass Orchard / Chapter 1 | Glass Orchard / Chapter 2 | Glass Orchard / Chapter 3', spa.saved.join(' | '));
     check('SPA reader: stops at the locked episode', spa.status.state === 'paused' && spa.status.message === MESSAGES.locked, JSON.stringify({ state: spa.status.state, message: 'message' in spa.status ? spa.status.message : '' }));
@@ -461,6 +500,17 @@ async function main() {
     }
 
     check('chapter in pages: a run of one chapter takes all its pages and nothing more', onlyOne.saved.length === 1 && has(onlyOne.text[0], 'G1', 18) && !onlyOne.text[0].includes('G2 ') && onlyOne.status.state === 'finished', `${onlyOne.saved.join(' | ')} ${said(onlyOne)}`);
+
+    HARD.forEach((kind, i) => {
+      const x = hard[i];
+      const n = kind === 'teaser' || kind === 'paid' ? 2 : 3;
+      check(`${kind}: ${n} chapters`, x.saved.map((t) => t.replace('Fern Hollow / ', '')).join(' | ') === ['Chapter 1: One', 'Chapter 2: Two', 'Chapter 3: Three'].slice(0, n).join(' | '), `${x.saved.join(' | ')} · ${said(x)}`);
+      check(`${kind}: each whole, in order`, x.text.length >= n && x.text.slice(0, n).every((t, k) => (t.match(/H\d paragraph \d+ /g) ?? []).join() === Array.from({ length: 30 }, (_, j) => `H${k + 1} paragraph ${j} `).join()), x.text.map((t) => (t.match(/ paragraph \d+ /g) ?? []).length).join(','));
+    });
+    for (const kind of ['teaser', 'paid'] as const) {
+      const x = hard[HARD.indexOf(kind)];
+      check(`${kind}: waits for the user, the locked chapter not saved`, x.status.state === 'paused' && said(x) === MESSAGES.locked && x.saved.length === 2, `${x.saved.length} · ${said(x)}`);
+    }
 
     const names = ['Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh'];
     check('Next puts it below: every chapter under its own name and number', under.saved.join(' | ') === names.map((x, i) => `Paper Lanterns / Chapter ${i + 3} - ${x}`).join(' | '), under.saved.join(' | '));

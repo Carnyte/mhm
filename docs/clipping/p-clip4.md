@@ -28,7 +28,7 @@ chapter once, under its own name and number, without the boxes around it; or Fic
 |---|---|
 | m.webnovel.com | **Clipped for real**: 10 chapters in a row and 19 more, compared with the site's own text (`README.md`, end). No locked chapter seen |
 | global.novelpia.com | **Clipped for real**: episodes 1 to 10 of one story, not logged in, each compared with the page (G-5 below). No locked or login-only episode met |
-| Any other site | Made-up pages only (`scripts/clip-check.ts`, 88 checks) |
+| Any other site | Made-up pages only (`scripts/clip-check.ts`, 106 checks) |
 
 "Supported" means the first row: run by the app on the site itself and compared. Made-up pages keep it working; they don't prove it.
 
@@ -79,8 +79,26 @@ On the Mac, in `~/ficshelf`: `node scripts/real-clip/run.mjs https://…` (2026-
 Seen on a real site: Next puts the chapter below · title and address follow the scroll · headings without numbers · "Story Chapter N - Name"
 titles · counts, adverts and pinned sign-in boxes between chapters.
 On made-up pages only: chapters swapped in place · one page per chapter · chapters added by scrolling · a scroll box of its own ·
-chapters in pieces · web components and frames · **one chapter over several pages** · **paragraphs filled in only when scrolled to**.
-To look for: a chapter list but no Next · long pages that take text away again once it's off screen · decoy text · locked teasers.
+chapters in pieces · web components and frames · **one chapter over several pages** · **paragraphs filled in only when scrolled to** · **text that fades in, or is taken out again off screen** · **no usual Next** · **locked teasers**.
+To look for: text in columns turned sideways · recycled paragraphs in a box whose size changes · Next that asks "are you sure" · adverts between two chapters.
+
+### No usual Next (2026-12-24, made-up pages only)
+Before: the run ended after one chapter as if the story were over. `otherWays()` in `nextScript.ts`, only when there's no Next, not even a disabled one, in this order:
+- an element of no special kind that says Next and has the hand cursor (not in carousels);
+- the chapter numbered one higher than this one (title, else h1 / h2): in a `<select>` of chapters, or a link in the same folder of the site whose label starts
+  with the number, also in a chapter list that is closed as a whole;
+- an arrow without a label, no bigger than a button, to the address one number on.
+A next chapter with a price or a lock is never pressed; the run says it's locked, once the chapter before it is saved.
+
+### Locked teasers (2026-12-24, made-up pages only)
+Before: two paragraphs and "for members only" were saved as a chapter. `LOCKED_TEXT_PATTERN` knows more notices, always with "this chapter" or the like in them:
+stories have rooms "for members only" too, and sites ask to log in for comments (`tests/next-ways.test.ts` has both lists).
+
+### Text that fades in, or leaves the page off screen (2026-12-24, made-up pages only)
+Before: 6 and 10 of 30 paragraphs were saved, without a word (see-through text was taken for decoys).
+- `fill()` also goes down to see-through paragraphs side by side; ones that stay see-through are decoys and stay out.
+- `gather()`: a page with room for far more text than it holds is walked down (at most 7 s) and what each place shows is put together in order; a stretch that
+  doesn't join up counts as not loaded (warning, `MESSAGES.blank`).
 
 ### One chapter over several pages (2026-12-23, made-up pages only)
 Before: with "Next page" beside "Next chapter" the run went to the next chapter and lost the rest without a word; with one Next, every page became a chapter.

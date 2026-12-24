@@ -3,21 +3,21 @@
 > Current state and the very next task only. Rules and the Context Map: `AGENT_ROOT.md`.
 > Rewrite this file at every wrap-up (`AGENT_ROOT.md`, Session Wrap-Up Protocol).
 
-**Updated**: 2026-12-23 · **Branch**: `claude/ficshelf-fanfiction-app` (repo root = the app)
-**Last code commit**: "Keep chapters whole when a site splits or half-loads them" (not on the phone). Everything is pushed.
+**Updated**: 2026-12-24 · **Branch**: `claude/ficshelf-fanfiction-app` (repo root = the app)
+**Last code commit**: "Clip sites without a usual Next and text that comes and goes" (not on the phone). Everything is pushed.
 
 ## State
 - **On the phone** ("Alex", iPhone 15 Pro Max): a Release build of `548850f`, installed 2026-12-23 over the old copy; it opened and
   kept running. The free signing runs out about **2026-12-28 to 30** (the date wasn't read): the app then doesn't open until it's
   installed again. The library stays as long as the app isn't deleted.
-- **Checks at the last code commit**: tsc clean · jest 98 suites, 1560 passed · lint clean (`check-keys: ok`) · clip-check 88/88 · iOS bundle exports.
+- **Checks at the last code commit**: tsc clean · jest 99 suites, 1579 passed · lint clean (`check-keys: ok`) · clip-check 106/106 · iOS bundle exports.
   Built for the simulator on the Mac (the clipping test); the phone still has `548850f`, JS only since (no prebuild).
 
 ## Next immediate task: phase 1, a global clipping tool (P-CLIP4)
 The user's goal (2026-12-23): clipping that works on reader sites in general; "more tests and more building is required". Read
 `docs/clipping/p-clip4.md`. **Novelpia passed** its first real run (`viewer/833813`, 10 of 10 chapters); no locked episode was met.
 1. **Run the real test again on Novelpia and WebNovel**: the capture, the Next finder and the runner all changed after Novelpia passed (chapters over
-   several pages, text drawn on scrolling, G-2). Ask first, then as in 2. Watch "The app's own check": a doubt on a good run is a false alarm.
+   several pages, text drawn on scrolling or fading in, pages without a usual Next, new lock notices, G-2). Offered on 2026-12-23; the answer was "keep building". Ask first, then as in 2. Watch "The app's own check": a doubt on a good run is a false alarm.
 2. **G-3**: more sites. Asked for links (a free chapter with 10 free ones after it); G-A1 wants five sites. For each, on the Mac in `~/ficshelf`:
    `node scripts/real-clip/run.mjs <link> --outline` in the background (about 9 minutes), then read its output. Ask before running it.
    Run WebNovel again with it too (`turnsPage` is new since). Never from the container. Only what the page shows (R-5).
