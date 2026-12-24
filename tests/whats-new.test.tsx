@@ -32,12 +32,12 @@ const show = (seen: number) => {
 
 it('tells someone who saw version 5 what came since, once, and offers the backup', () => {
   show(5);
-  expect(WHATS_NEW_VERSION).toBe(6);
+  expect(WHATS_NEW_VERSION).toBe(7);
   expect(texts().join()).toContain('Search inside stories');
   expect(texts()).not.toContain('A calmer FicShelf');
   press('Back up now');
   expect(router.push).toHaveBeenCalledWith('/backup');
-  expect(settingsStore.get().whatsNewSeen).toBe(6);
+  expect(settingsStore.get().whatsNewSeen).toBe(7);
   expect(tree.toJSON()).toBeNull();
 });
 
@@ -52,8 +52,16 @@ it('tells someone who saw version 4 about the new look and lets them keep Classi
   press('Classic');
   expect(lookOf()).toBe('classic');
   press('Start reading');
-  expect(settingsStore.get().whatsNewSeen).toBe(6);
+  expect(settingsStore.get().whatsNewSeen).toBe(7);
   expect(tree.toJSON()).toBeNull();
+});
+
+it('tells someone who saw version 6 only about clipping', () => {
+  show(6);
+  expect(texts()).toContain('Clipping that keeps going');
+  expect(texts()).not.toContain('Keep it, find it, count it');
+  press('Clip a whole story');
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/open', params: { clip: '1' } });
 });
 
 it('adds the clipping news for someone who missed it', () => {

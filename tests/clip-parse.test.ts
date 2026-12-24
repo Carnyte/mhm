@@ -54,6 +54,17 @@ describe('parseClip', () => {
     expect(book.words).toBeGreaterThan(400);
   });
 
+  it('leaves out boxes the site calls recommendations, not a story’s own words (goodnovel.com)', async () => {
+    const list = `<h2>You may also like</h2><ul class="read-recommend-list">${Array.from({ length: 6 }, (_, i) => `<li><a href="https://link.invalid/"><h3>Other story ${i}</h3></a><p>EXCERPT ${words(60)}</p></li>`).join('')}</ul>`;
+    const html = page({ title: 'Glass - Chapter 2', body: `<div class="book"><div class="read-box"><h1>Chapter 2</h1><div class="read-chapter">${paras(4)}</div></div>${list}</div>` });
+    const book = await parseClip(html, URL, { title: 'Glass - Chapter 2' });
+    expect(book.chapters[0].html).not.toContain('EXCERPT');
+    expect(book.words).toBeGreaterThan(200);
+    // A box of that name that holds the story itself, or no links, stays.
+    const own = page({ title: 'Glass - Chapter 2', body: `<div class="recommended-reading"><h1>Chapter 2</h1>${paras(5)}<p>She recommended the <a href="#n">inn</a>.</p></div>` });
+    expect((await parseClip(own, URL, { title: 'Glass - Chapter 2' })).words).toBeGreaterThan(250);
+  });
+
   it('goes by the heading when the page’s title has stayed on an earlier chapter', async () => {
     const saved = async (back: number) => (back ? undefined : { title: 'Chapter 3', html: '<p>else</p>', url: 'https://r.example/b/Chapter-3_9' });
     const clip = (h: string, url: string) => parseClip(page({ title: 'Free Chapter 1 of Glass Online | R', body: `<article><h1>${h}</h1>${paras(5)}</article>` }), url, { title: 'Free Chapter 1 of Glass Online | R', saved });

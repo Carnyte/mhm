@@ -238,6 +238,25 @@ function chapterNameOf(lead: string | undefined, title: string | undefined): str
   return b != null && (a == null || a === b) && squash(title).endsWith(squash(lead.replace(/^chapter \d+:\s*/i, ''))) ? title : lead;
 }
 
+/** "recommend", "read-recommend-list", "rec_books": what a site calls its boxes of other stories. */
+const PROMO = /(?:^|[-_\s])(?:recommend(?:s|ed|ations?|list)?|you-?may-?(?:also-?)?like|also-?like|related-?(?:books|novels|stories))(?:$|[-_\s])/i;
+
+/** The page without boxes of other stories: named so by the site, several links out in them, and not most of the page. */
+function withoutPromos(html: string): string {
+  if (!PROMO.test(html.match(/(?:class|id)="[^"]*(?:recommend|like|related)[^"]*"/i)?.[0].replace(/^\w+="|"$/g, '') ?? '')) return html;
+  const doc = parseMarkup(html);
+  const text = (n: Element) => textContent(n).trim().length;
+  const all = doc.children.reduce((n, c) => n + (isTag(c) ? text(c) : 0), 0);
+  let cut = false;
+  for (const e of findAll((x) => PROMO.test(`${x.attribs.class ?? ''} ${x.attribs.id ?? ''}`), doc.children)) {
+    const out = findAll((x) => x.name === 'a' && !(x.attribs.href ?? '').startsWith('#'), e.children);
+    if (out.length < 3 || text(e) > all * 0.8 || findAll((x) => /^h[1-3]$/.test(x.name) && namesChapter(textContent(x)), e.children).length === 1) continue;
+    removeElement(e);
+    cut = true;
+  }
+  return cut ? render(doc, { encodeEntities: 'utf8' }) : html;
+}
+
 /** The page's first heading that names a numbered chapter. */
 function firstNumbered(html: string): string | undefined {
   for (const m of html.matchAll(/<h([1-3])\b[^>]*>([\s\S]{1,400}?)<\/h\1>/gi)) {
@@ -271,6 +290,7 @@ export async function parseClip(html: string, pageUrl: string, opts: ClipOptions
   stepper.check();
   const host = hostOf(pageUrl);
   const images = new ImageTable(() => undefined);
+  html = withoutPromos(html);
   const shown = (opts.title?.replace(/\s+/g, ' ').trim() || pageTitle(html)) ?? '';
   // Some sites put the page's title there again ("Read Glass Orchard :: Chapter 1"): that's no name of theirs.
   const said = metaSiteName(html);

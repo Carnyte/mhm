@@ -15,7 +15,8 @@
   (iOS copies files to `Documents/Inbox`). No `NSAppTransportSecurity` entry (prebuilt Info.plist has `NSAllowsArbitraryLoads=false`).
 - Android: package `com.ficshelf.reader`, adaptive icon, `predictiveBackGestureEnabled: false` (not a target).
 - Web: `bundler: metro`, `output: single` (dev harness only).
-- `plugins` in order: `./plugins/withoutPushEntitlement`, `expo-router`, `expo-sqlite`,
+- Native code of our own: `modules/keep-going` (autolinked; clipping off screen, `docs/clipping/p-clip4.md`).
+- `plugins` in order: `./plugins/withoutPushEntitlement`, `./plugins/withClipBackground` (allows `<bundle id>.clip.*` tasks), `expo-router`, `expo-sqlite`,
   `expo-background-task`, `expo-notifications` (color `#1F3A5F`), `expo-sharing`, `expo-font`,
   `expo-audio` (`microphonePermission: false`, `recordAudioAndroid: false`, `enableBackgroundPlayback: true`),
   `expo-splash-screen`, `expo-build-properties` (`ios.enableSceneSupport: true`, `ios.usePrecompiledModules: false`), `expo-asset`.

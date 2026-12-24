@@ -28,7 +28,7 @@ chapter once, under its own name and number, without the boxes around it; or Fic
 |---|---|
 | m.webnovel.com | **Clipped for real**: 10 chapters in a row and 19 more, compared with the site's own text (`README.md`, end). No locked chapter seen |
 | global.novelpia.com | **Clipped for real**: episodes 1 to 10 of one story, not logged in, each compared with the page (G-5 below). No locked or login-only episode met |
-| Any other site | Made-up pages only (`scripts/clip-check.ts`, 116 checks) |
+| Any other site | Made-up pages only (`scripts/clip-check.ts`, 120 checks) |
 
 "Supported" means the first row: run by the app on the site itself and compared. Made-up pages keep it working; they don't prove it.
 
@@ -56,6 +56,23 @@ chapter once, under its own name and number, without the boxes around it; or Fic
 - "Clip & next" with "save without asking" shows the preview when the number jumps (`clipOddity`).
 - The real test prints it too: on a run without a fault, any doubt is a false alarm to look into. **Not seen on real chapters yet.**
 
+## Off screen (user, 2026-12-24)
+"Make it have the power to work while in the background (app not focused)." This replaces "pauses when you leave the app" for background jobs; every other hard line
+stays (pace, stop rules, one page at a time, nothing bought, unlocked or solved).
+- `modules/keep-going` (Swift, **prebuild**): 1. iOS 26's `BGContinuedProcessingTask`, asked for while the app is in front, `<bundle id>.clip.<uuid>` allowed by
+  `plugins/withClipBackground.js`, no entitlement; 2. a silent sound that mixes with other audio (`UIBackgroundModes: audio`, there for the audiobook), whose session is
+  put back after; 3. the usual half minute. The job's page is kept awake with a script that hasn't answered yet (`callAsyncJavaScript`): WebKit sleeps on its own.
+- `src/features/clipAway.ts` decides (pure, `tests/clip-away.test.ts`), `clipNotify.ts` tells the user (only if notifications are allowed), Settings → Clipping →
+  "Keep clipping when you leave FicShelf" (`sources.local.clipAway`, on), and the Clipping screen says how the last time went: **ask for that line** when it doesn't work.
+- iOS or the user can end it any time; closing the app in the app switcher does. The job then waits and goes on when FicShelf is opened.
+- **Proven in the simulator only** (2026-12-24, 3 Novelpia chapters in 64 s and 3 of Wuxiaworld in 95 s behind another app, by the silent sound: the simulator has no continued tasks,
+  `BGTaskSchedulerErrorDomain 1`). A phone is stricter: not tried there yet.
+
+## Getting over trouble (2026-12-24)
+`RECOVERY` in `autoClip.ts`, background jobs only: what's tried for each kind of trouble before the user is asked, each list used up once per chapter. No connection, 429
+(5, 20, 45 min), 5xx, 404, a Next that does nothing (its address, the second best Next, loading again), pages that don't answer, are empty, look locked or have no
+Next. A busy site gets longer rests, never more requests. Readers that keep one address for every chapter aren't loaded again.
+
 ## The real test (`scripts/real-clip/`)
 On the Mac, in `~/ficshelf`: `node scripts/real-clip/run.mjs https://…` (2026-12-23: 5 minutes to build, 3 to clip 10 chapters). Options: top of the file.
 - `run.mjs`: copies the app to `~/ficshelf-cliptest`, applies `patch.json`, builds for the simulator, clips, prints the verdict, deletes the
@@ -75,6 +92,8 @@ On the Mac, in `~/ficshelf`: `node scripts/real-clip/run.mjs https://…` (2026-
 | 2026-12-23 | m.webnovel.com | `548850f` | By hand: 10 in a row and 19 more, `README.md` end. Not run again with the tool since `turnsPage` |
 | 2026-12-23 | global.novelpia.com/viewer/833813 | `4711650` | **OK**: 10 of 10 (4 fresh, 4 continued, 2 in the visible browser), nothing missing, repeated, added or misnamed. Next is a "Next Chapter" button; text in `div.viewer-contents`; titles as the site has them ("Ch.2 : #2 …"). The first look came before the text had loaded; the run waited for it |
 | 2026-12-24 | global.novelpia.com/viewer/833813 | `91aa38a` | **OK** again, 10 of 10, after the capture, Next and runner changed; the app's own check: nothing odd |
+| 2026-12-24 | global.novelpia.com/viewer/833813 | `bb7ff17` | **OK**, 10 of 10, 3 of them with another app in front |
+| 2026-12-24 | www.wuxiaworld.com (Battle Through the Heavens) | `bb7ff17` | **OK**, 10 of 10, 3 of them with another app in front (95 s) |
 | 2026-12-24 | parahumans.wordpress.com (Worm) | `91aa38a` | **OK**, 10 of 10, "Interlude 1" and a new part included |
 | 2026-12-24 | etc.usf.edu/lit2go (Alice) | `91aa38a` | **OK**, 10 of 10 |
 | 2026-12-24 | unsongbook.com | `91aa38a` | 10 of 10 whole. The verdict said NOT OK for 3 paragraphs of chapter 5 again in the interlude after it: they stand on the site's page too. Chapter 5 is really 11,107 words; its comments stayed out |
@@ -91,7 +110,7 @@ The app's scripts and runner in the container's Chromium on live sites, up to 5 
 finding some yourself, browse them and start clipping". It asks robots.txt first (rules for any agent and for Claude) and never gets past a refusal.
 It isn't the app: only `run.mjs` makes a site count. Not for Novelpia.
 - **Sites left alone**: Royal Road, Standard Ebooks and the Manifold readers (robots.txt says no to Claude); Scribble Hub, American Literature, rezendi.com
-  (refuse the container's browser); Wikisource from the container (429 for its shared address). Syosetu: said not to allow copying whole texts.
+  (refuse the container's browser), Inkitt, Penana, Foxteller, NovelUpdates, Ridibooks and syosetu.org the same; Honeyfeed, FictionPress, Estar and Ranobes (rules name Claude); Wikisource from the container (429 for its shared address). Syosetu: said not to allow copying whole texts.
 - What the first real sites showed, all fixed the same day: an error page (429) saved as a chapter (`siteError`, `onHttpError`); a patrons-only notice saved as one, as
   the site keeps its whole reader in an `<aside>` (`aSidebar`); a pop-up's 49 words saved as one (looked at again, then `MESSAGES.empty`); serials named after
   their first chapter ("Gestation 1.1" for Worm: `site`, `storyNamed`); author and site in the story's name (between bars); "Chapter 1 (continued)" taken for a new
@@ -105,6 +124,9 @@ It isn't the app: only `run.mjs` makes a site count. Not for Novelpia.
 | literaturepage.com | whole, its pages joined; a few of the site's own lines stay in each page |
 | ilibrary.ru (Russian) | whole; two of four chapters have the site's footer at the end |
 | wanderinginn.com | chapter 1 whole; from the second on patrons only, where it now stops |
+| **Platforms like WebNovel and Novelpia**: wuxiaworld.com, kakuyomu.jp (Japanese), author.today (Russian), tapas.io | whole, with the story's and chapters' own names |
+| goodnovel.com | whole and in order; a few lines of its app advert stay |
+| volarenovels.com, moonquill.com | nothing to clip at the links found (a home page; no text shown), and it says so |
 
 ### No usual Next (2026-12-24, made-up pages only)
 Before: the run ended after one chapter as if the story were over. `otherWays()` in `nextScript.ts`, only when there's no Next, not even a disabled one, in this order:

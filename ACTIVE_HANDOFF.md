@@ -4,18 +4,20 @@
 > Rewrite this file at every wrap-up (`AGENT_ROOT.md`, Session Wrap-Up Protocol).
 
 **Updated**: 2026-12-24 · **Branch**: `claude/ficshelf-fanfiction-app` (repo root = the app)
-**Last code commit**: "Take the writer's own Next chapter over the blog's next post" (not on the phone). Everything is pushed.
+**Last code commit**: "Say what's new in clipping" (not on the phone). Everything is pushed.
 
 ## State
 - **On the phone** ("Alex", iPhone 15 Pro Max): a Release build of `548850f`, installed 2026-12-23 over the old copy; it opened and
   kept running. The free signing runs out about **2026-12-28 to 30** (the date wasn't read): the app then doesn't open until it's
   installed again. The library stays as long as the app isn't deleted.
-- **Checks at the last code commit**: tsc clean · jest 99 suites, 1589 passed · lint clean (`check-keys: ok`) · clip-check 116/116 · iOS bundle exports.
-  Built for the simulator on the Mac (the clipping test); the phone still has `548850f`, JS only since (no prebuild).
+- **Checks at the last code commit**: tsc clean · jest 100 suites, 1609 passed · lint clean (`check-keys: ok`) · clip-check 120/120 · iOS bundle exports.
+  Built for the simulator on the Mac (the clipping test); the phone still has `548850f`. **The next install needs a prebuild** (new native module and plugin).
 
 ## Next immediate task: phase 1, a global clipping tool (P-CLIP4)
 The user's goal (2026-12-23): clipping that works on reader sites in general; "more tests and more building is required". Read
 `docs/clipping/p-clip4.md`. **Novelpia passed** its first real run (`viewer/833813`, 10 of 10 chapters); no locked episode was met.
+0. **Install on the phone, with a prebuild, and try clipping off screen there** (`p-clip4.md`, "Off screen"): the simulator can't show what iOS's own task does. Ask first. Clip a
+   whole story, leave the app, wait a few minutes; the Clipping screen then says what kept it going. The signing runs out about 2026-12-28 to 30 anyway.
 1. **G-3, sites the user reads**: five sites have passed for real (WebNovel, Novelpia, Worm, Unsong, Lit2Go; list in `p-clip4.md`), three of them Claude's picks. Still
    wanted: the user's own links, and their WebNovel link to run again. On the Mac in `~/ficshelf`: `node scripts/real-clip/run.mjs <links>` in the background.
    Changes after `91aa38a` (pages "(continued)", parts with other names, the writer's own Next) were only seen in the container's browser.

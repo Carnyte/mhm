@@ -1,5 +1,5 @@
 // A one-time "What's new" sheet (settings.whatsNewSeen), with what each release the user hasn't
-// seen added: version 6 is the full backup, search inside stories, reading stats and Find on another
+// seen added: version 7 is clipping off screen and on many more sites; version 6 was the full backup, search inside stories, reading stats and Find on another
 // site; version 5 was the Kindle-style look (with Classic one tap away, right there);
 // version 4 was background clipping ("Clip the whole story" from a pasted first
 // chapter); version 3 was automatic clipping ("Clip & next", "Clip the next chapters"); version 2
@@ -15,7 +15,7 @@ import { useTheme } from '../theme';
 import { Button, Segmented, T, type IconName } from './ui';
 
 /** Bump to show the sheet again for a later release (with new content). */
-export const WHATS_NEW_VERSION = 6;
+export const WHATS_NEW_VERSION = 7;
 
 function Point({ icon, text, color }: { icon: IconName; text: string; color?: string }) {
   const c = useTheme();
@@ -46,6 +46,28 @@ export function WhatsNewSheet() {
           What’s new
         </T>
         <T serif size={28} weight="600" style={{ marginTop: 6, lineHeight: 33 }}>
+          Clipping that keeps going
+        </T>
+        <View style={{ marginTop: 20, gap: 14 }}>
+          <Point color={c.text} icon="moon-outline" text="“Clip the whole story” goes on while you use other apps or lock the phone, for as long as iOS allows. A notification tells you when it’s done or needs you. Settings → Clipping turns this off." />
+          <Point color={c.text} icon="refresh-outline" text="It gets over trouble by itself: a lost connection, a busy site, a button that does nothing. It asks you only when it has tried everything." />
+          <Point color={c.text} icon="globe-outline" text="Many more sites work: chapters over several pages, chapter lists without a Next, text that loads as you scroll, titles in other languages." />
+          <Point color={c.text} icon="alert-circle-outline" text="A clipped story’s page says when something looks wrong: a skipped chapter, one that’s cut off, or the same text twice." />
+        </View>
+        <Button title="Start reading" icon="book-outline" style={{ marginTop: 22 }} onPress={done} />
+        <Button
+          title="Clip a whole story"
+          icon="cut-outline"
+          kind="secondary"
+          style={{ marginTop: 10 }}
+          onPress={() => {
+            done();
+            router.push({ pathname: '/open', params: { clip: '1' } });
+          }}
+        />
+        {seen < 6 && (
+          <>
+        <T serif size={24} weight="600" style={{ marginTop: 32, lineHeight: 29 }}>
           Keep it, find it, count it
         </T>
         <View style={{ marginTop: 20, gap: 14 }}>
@@ -55,7 +77,6 @@ export function WhatsNewSheet() {
           <Point color={c.text} icon="swap-horizontal-outline" text="Find on another site: a story’s ⋯ menu looks for it on FanFiction.net or AO3 and brings your place along." />
           <Point color={c.text} icon="notifications-outline" text="New chapters are listed by the day they came." />
         </View>
-        <Button title="Start reading" icon="book-outline" style={{ marginTop: 22 }} onPress={done} />
         <Button
           title="Back up now"
           icon="archive-outline"
@@ -66,6 +87,8 @@ export function WhatsNewSheet() {
             router.push('/backup');
           }}
         />
+          </>
+        )}
         {seen < 5 && (
           <>
             <T serif size={24} weight="600" style={{ marginTop: 32, lineHeight: 29 }}>
@@ -109,7 +132,7 @@ export function WhatsNewSheet() {
               <Point
                 color={clip}
                 icon="phone-portrait-outline"
-                text="It works while FicShelf is open (any screen). iPhones pause apps you leave, so clipping waits and goes on by itself when you come back, even after a restart."
+                text="It works on any screen, and off screen for as long as iOS allows. When iOS stops it, it goes on by itself when you open FicShelf again, even after a restart."
               />
               <Point color={clip} icon="layers-outline" text="Library → + → Clipping in the background shows every story being clipped, with Pause and Stop. A clipped story’s ⋯ menu gets new chapters the same way." />
             </View>
