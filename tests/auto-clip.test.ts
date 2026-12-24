@@ -642,6 +642,19 @@ describe('pages that still show saved chapters', () => {
     expect(await settle(o.run)).toMatchObject({ state: 'finished', saved: 1 });
   });
 
+  it('goes on under another name when the site itself calls it the next chapter', async () => {
+    const run = async (sure: boolean) => {
+      const s = site(pages(3, (i) => ({ title: ['Blood - Chapter 1', 'Brochure - Brochure', 'Lost - Chapter 1'][i], last: i === 2 })), { key: null, background: true });
+      const press = s.deps.page.press;
+      s.deps.page.press = async () => ({ ...(await press()), sure });
+      void s.run.start();
+      const end = await settle(s.run);
+      return { end, saved: s.saved.length };
+    };
+    expect((await run(true)).saved).toBe(3);
+    expect(await run(false)).toMatchObject({ saved: 1, end: { state: 'finished' } });
+  });
+
   it('doesn’t start a story from a page with next to no text', async () => {
     const s = site(pages(1, () => ({ last: true })), { key: null, background: true });
     const capture = s.deps.page.capture;

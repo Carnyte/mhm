@@ -47,6 +47,8 @@ export interface NextMessage {
   candidates: number;
   /** The best Next goes to this chapter's next page ("Next page", ?page=2), not to the next chapter. */
   page?: boolean;
+  /** Next surely stays in the story: the site calls it the next chapter, or the address differs only in its last number, one higher. */
+  sure?: boolean;
   /** Next controls were there but every one was disabled (the last chapter, usually). */
   disabled?: boolean;
   /** Hash and length of the page's main text: changes when the next chapter is shown. */
@@ -71,7 +73,7 @@ export const NEXT_WORDS = [
   '다음', '다음화', '다음 화', '다음 회', '다음편', '다음 편',
   '次', '次へ', '次の話', '次話', '次のエピソード', '下一章', '下一页', '下一頁', '下一話', '下一话',
   'siguiente', 'capítulo siguiente', 'siguiente capítulo', 'suivant', 'chapitre suivant',
-  'próximo', 'próximo capítulo', 'weiter', 'nächstes kapitel', 'далее', 'следующая', 'следующая глава',
+  'próximo', 'próximo capítulo', 'weiter', 'nächstes kapitel', 'далее', 'дальше', 'вперёд', 'вперед', 'следующая', 'следующая глава', 'читать дальше',
   'sonraki', 'sonraki bölüm', 'tiếp', 'chương tiếp', 'selanjutnya', 'berikutnya', 'avanti', 'successivo',
 ];
 
@@ -187,6 +189,14 @@ export function nextScript(nonce: string, action: NextAction): string {
     if (!a || !b) return false;
     if (a.base === b.base) return b.n === (a.n || 1) + 1;
     return !a.n && b.stem === a.stem + '_2';
+  }
+  // /text/69/p.1 → /text/69/p.2. One number alone could be any story's: /story/123 → /story/124.
+  function stepsOn(href) {
+    var a = location.pathname + location.search, u;
+    try { u = new URL(href, location.href); } catch (e) { return false; }
+    if (u.host !== location.host) return false;
+    var b = u.pathname + u.search, x = a.match(/\\d+/g) || [], y = b.match(/\\d+/g) || [], n = x.length - 1;
+    return n > 0 && y.length === x.length && a.replace(/\\d+/g, '#') === b.replace(/\\d+/g, '#') && x.slice(0, n).join() === y.slice(0, n).join() && Number(y[n]) === Number(x[n]) + 1;
   }
   function nextNamed(el) {
     var parts = names(el).split(/\\s+/);
@@ -444,6 +454,10 @@ export function nextScript(nonce: string, action: NextAction): string {
     for (i = 0; i < usable.length; i++) if (usable[i].page) { best = usable[i]; break; }
     var m = { url: location.href, title: document.title || '', found: !!best, candidates: usable.length, fp: fingerprint(), lock: lockSignals() };
     if (best) { m.label = best.label; m.kind = best.kind; m.score = best.score; if (best.page) m.page = true; }
+    if (best && best.el.href) {
+      m.sure = stepsOn(best.el.href) || undefined;
+      for (i = 0; i < usable.length && !m.sure; i++) if (usable[i].el.href === best.el.href && /\\b(?:chapter|episode)\\b|화|章|話|глава|chapitre|cap[ií]tulo|kapitel/i.test(usable[i].label)) m.sure = true;
+    }
     else if (off) m.disabled = true;
     // The next chapter is there and costs something: that's no end of the story.
     // Said only when it's to be pressed: the chapter on screen isn't locked.

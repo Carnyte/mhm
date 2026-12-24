@@ -14,7 +14,7 @@ import { decodeEntities } from '../html/dom';
 import { MAX_CLIP_CHARS } from '../net/clipScript';
 import { hostOf } from '../net/httpCore';
 import { NEXT_WORDS } from '../net/nextScript';
-import { countWords } from '../utils/format';
+import { countWords, htmlToText } from '../utils/format';
 import { aboutWords, finishBook, ImageTable, LEFT_OUT_MIN, Stepper } from './build';
 import { goesOnWith, withoutPageCount } from './chapterPages';
 import { blockText, isChapterHeading, parseMarkup } from './dom';
@@ -102,7 +102,7 @@ function hostNames(host: string): Set<string> {
 export function stripSiteName(title: string, host: string, siteName?: string): string {
   const names = hostNames(host);
   if (siteName) names.add(squash(siteName));
-  const isSite = (s: string) => names.has(squash(s));
+  const isSite = (s: string) => names.has(squash(s)) || names.has(squash(s.replace(/^the\s+/i, '')));
   let parts = title.split(SEPARATOR);
   while (parts.length > 1 && isSite(parts[0])) parts = parts.slice(1);
   while (parts.length > 1 && isSite(parts[parts.length - 1])) parts = parts.slice(0, -1);
@@ -153,8 +153,8 @@ function pageTitle(html: string): string | undefined {
 }
 
 const TURN = new Set([...NEXT_WORDS, 'prev', 'previous', 'previous chapter', 'last chapter', 'previous episode', 'previous part', 'previous page', 'prev chapter', '‹', '«', '←', '<', '<<', '이전', '이전화', '이전 화', '前へ', '前の話', '上一章', '上一页', '上一頁']);
-/** "Next chapter: The Fall". */
-const TURN_TO = /^(?:next|prev(?:ious)?) (?:chapter|episode|part)\s*[:：–—-]\s*\S/;
+/** "Next chapter: The Fall", "Next: Chapter 2". */
+const TURN_TO = /^(?:(?:next|prev(?:ious)?) (?:chapter|episode|part)\s*[:：–—-]|(?:next|prev(?:ious)?)\s*[:：])\s*\S/;
 
 /** The reader's own way on and back ("NEXT CHAPTER ›"), standing by itself: a link inside a sentence is the story's. */
 function turnsPage(a: Element): boolean {
@@ -215,6 +215,13 @@ function chapterNameOf(lead: string | undefined, title: string | undefined): str
   // "Broken Chains" under "Chapter 5 - Broken Chains", or "Chapter 5: Broken Chains" made from it: as the site writes it.
   return b != null && (a == null || a === b) && squash(title).endsWith(squash(lead.replace(/^chapter \d+:\s*/i, ''))) ? title : lead;
 }
+
+/** Words of the text itself, headings aside; for scripts without spaces too. */
+const textWords = (book: ImportedBook) =>
+  book.chapters.reduce((n, c) => {
+    const text = htmlToText(c.html.replace(/<h([1-6])\b[\s\S]*?<\/h\1>/gi, '\n'));
+    return n + Math.max(countWords(text), Math.floor(squash(text).length / 4));
+  }, 0);
 
 /** Whether a page title's chapter part and a saved chapter's title are the same chapter. */
 function sameChapter(a: string | undefined, b: string): boolean {
@@ -297,6 +304,7 @@ export async function parseClip(html: string, pageUrl: string, opts: ClipOptions
     ...(nextPage ? { nextPage } : {}),
     ...(opts.blank ? { blank: opts.blank } : {}),
     ...(siteName ? { site: siteName } : {}),
+    ...(textWords(book) < MIN_STORY_WORDS ? { thin: true as const } : {}),
     ...(had ? { already: { chapters: had.chapters.map((c) => c.title), words: had.words, ...(had.nothingNew ? { all: true } : {}) } } : {}),
     ...(url ? { sourceUrl: url } : {}),
   };

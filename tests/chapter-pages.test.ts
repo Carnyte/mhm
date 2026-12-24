@@ -22,7 +22,9 @@ it('reads page counts in titles, not names or a writer’s own parts', () => {
   expect(withoutPageCount('Chapter 5: Dusk (Page 2 of 3)')).toEqual({ title: 'Chapter 5: Dusk', page: 2 });
   expect(withoutPageCount('Chapter 5 - Page 3')).toEqual({ title: 'Chapter 5', page: 3 });
   expect(withoutPageCount('第5章 黄昏（第2/3页）')).toEqual({ title: '第5章 黄昏', page: 2 });
-  for (const t of ['Chapter 5 (2/3)', 'The Front Page 3', 'Page 2', 'Chapter 5: The Missing Page']) expect(withoutPageCount(t)).toEqual({ title: t });
+  // literaturepage.com, 2026-12-24: which page it is isn't said.
+  expect(withoutPageCount('Glass: Chapter 1 (continued)')).toEqual({ title: 'Glass: Chapter 1', page: 2 });
+  for (const t of ['Chapter 5 (2/3)', 'The War, Continued', 'The Front Page 3', 'Page 2', 'Chapter 5: The Missing Page']) expect(withoutPageCount(t)).toEqual({ title: t });
 });
 
 it('knows a further page by its address', () => {
@@ -74,6 +76,17 @@ describe('on the page', () => {
     expect(find('<a href="/c/6" rel="next">Next chapter</a> <a href="/c/5/b">Next page</a>')).toMatchObject({ label: 'Next page', page: true });
     expect(find('<a href="/c/6">下一章</a> <a href="/c/5_2">下一页</a>')).toMatchObject({ label: '下一页', page: true });
     expect(find(`<a href="${location.pathname}?page=2">Next</a>`)).toMatchObject({ label: 'Next', page: true });
+  });
+
+  it('says when Next surely stays in the story: the site calls it a chapter, or only the last number goes one on', () => {
+    window.history.replaceState(null, '', '/text/69/p.1/index.html');
+    expect(find('<a href="/text/69/p.2/index.html" title="Дальше"><div>II</div></a>')).toMatchObject({ found: true, sure: true });
+    expect(find('<a href="/2020/kennet/" rel="next">Next →</a> <a href="/2020/kennet/">Next Chapter</a>')).toMatchObject({ label: 'Next →', sure: true });
+    expect(find('<a href="/2020/kennet/" rel="next">Next →</a>').sure).toBeUndefined();
+    expect(find('<a href="/text/70/p.1/index.html">Next</a>').sure).toBeUndefined();
+    window.history.replaceState(null, '', '/story/123');
+    expect(find('<a href="/story/124">Next</a>').sure).toBeUndefined();
+    window.history.replaceState(null, '', '/');
   });
 
   it('not to the comments’ next page, and says so when Next is the next chapter', () => {

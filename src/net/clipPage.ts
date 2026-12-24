@@ -31,6 +31,7 @@ export function toProbe(m: Record<string, unknown>): PageProbe {
     botWidget: m.botWidget === true,
     pressed: m.pressed === true,
     page: m.page === true,
+    sure: m.sure === true,
   };
 }
 

@@ -54,6 +54,13 @@ describe('parseClip', () => {
     expect(book.words).toBeGreaterThan(400);
   });
 
+  it('says when a page has next to no text but headings', async () => {
+    const heads = Array.from({ length: 9 }, () => `<h5>${words(12)}</h5>`).join('');
+    const clip = (body: string) => parseClip(page({ title: 'Glass', body: `<main><h2>Welcome back</h2>${heads}${body}</main>` }), URL, { title: 'Glass' });
+    expect((await clip(`<p>${words(30)}</p>`)).thin).toBe(true);
+    expect((await clip(paras(3))).thin).toBeUndefined();
+  });
+
   it('names a serial after its own site, when its titles name only chapters', async () => {
     const clip = (title: string, site: string, url: string, h1 = title.split(' | ')[0]) =>
       parseClip(page({ title, head: `<meta property="og:site_name" content="${site}">`, body: `<article><h1>${h1}</h1>${paras(8)}</article>` }), url, { title });
@@ -69,6 +76,8 @@ describe('parseClip', () => {
     // A big site isn't the story.
     expect((await clip('Iron Harbour | Example Reads', 'Example Reads', 'https://reads.example.com/9')).title).toBe('Iron Harbour');
     expect(splitTitle('Chapter I: Down the Hole | Glass Wonderland | A. Writer | Lib ETC')).toEqual({ story: 'Glass Wonderland', chapter: 'Chapter I: Down the Hole' });
+    expect(stripSiteName('Glass by A. Writer: Chapter 1 - The Example Page', 'www.examplepage.com')).toBe('Glass by A. Writer: Chapter 1');
+    expect(splitTitle('Glass by A. Writer: Chapter 1')).toEqual({ story: 'Glass by A. Writer', chapter: 'Chapter 1' });
     // A comma the site puts between the story and the chapter.
     expect(splitTitle('Glass and the Methods, Chapter 1: A Day')).toEqual({ story: 'Glass and the Methods', chapter: 'Chapter 1: A Day' });
   });
@@ -76,7 +85,7 @@ describe('parseClip', () => {
   it('leaves the reader’s own Next and Previous out of the text, not a story’s links', async () => {
     const link = (label: string) => `<a class="wrap" href="https://link.invalid/">${label}</a>`;
     // As m.webnovel.com has it: no menu around it, the link right under the chapter's box.
-    const body = `<div id="root"><div id="list"><div class="chap"><h1>Third</h1><div class="content">${paras(8)}<p>He read the last line: ${link('Next')} it said.</p><p>${link('The old map')}</p></div></div></div>${link('Previous chapter')}${link('Last Chapter')}${link('NEXT CHAPTER')}${link('Next chapter: Fourth')}${link('›')}</div>`;
+    const body = `<div id="root"><div id="list"><div class="chap"><h1>Third</h1><div class="content">${paras(8)}<p>He read the last line: ${link('Next')} it said.</p><p>${link('The old map')}</p></div></div></div>${link('Previous chapter')}${link('Last Chapter')}${link('NEXT CHAPTER')}${link('Next chapter: Fourth')}${link('Next: Chapter 4 (continued)')}${link('›')}</div>`;
     const book = await parseClip(page({ title: 'Glass - Chapter 3', body }), URL, { title: 'Glass - Chapter 3' });
     const text = book.chapters[0].html;
     expect(text).not.toMatch(/chapter|›/i);

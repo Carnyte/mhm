@@ -60,6 +60,8 @@ async function main() {
           verdict(r, flag('--show')),
           `The app’s own check: ${odd.length ? odd.map((d) => `\n  ${d.chapter}. ${d.text}`).join('') : 'nothing odd'}`,
           `Next: ${JSON.stringify({ label, page, disabled, lock, others: (report as { label: string }[] | undefined)?.slice(0, 5) })}`,
+          // A page with next to nothing on it: where it was, and how it's built.
+          ...(flag('--outline') ? x.pages.filter((p) => chars(p) < 6000).slice(-1).map((p) => `Thin page ${p.url}\n${outline(p)}`) : []),
           ...(flag('--outline') && x.pages.length ? [outline(x.pages.reduce((a, b) => (chars(b) > chars(a) ? b : a)))] : []),
         ].join('\n');
       }),

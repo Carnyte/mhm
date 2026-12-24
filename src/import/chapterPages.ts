@@ -10,6 +10,9 @@ const COUNT = /[\s|·–—-]*[([（【]?\s*(?:(?:page|pg\.?|seite|página|ст�
 
 /** A title without its page count, and which page it says it is. */
 export function withoutPageCount(title: string): { title: string; page?: number } {
+  // "Chapter 1 (continued)": a further page, whichever.
+  const on = title.match(/^(.*\S)\s*[([]\s*(?:continued|cont\.?|cont['’]d|fortsetzung|suite)\s*[)\]]\s*$/i);
+  if (on) return { title: on[1], page: 2 };
   const m = title.match(COUNT);
   const rest = m ? title.slice(0, m.index).trim() : '';
   // "The Front Page 3" is a name: the count stands in brackets, after a dash, or says of how many.

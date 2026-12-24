@@ -61,6 +61,8 @@ export interface PageProbe {
   pressed?: boolean;
   /** The best Next leads to this chapter's next page: the chapter isn't over. */
   page?: boolean;
+  /** Next surely stays in the story, whatever the next page is called. */
+  sure?: boolean;
 }
 
 /** A capture made into a book (parseClip), with the page's address. */
@@ -259,6 +261,8 @@ export class AutoClip {
   private unread = false;
   /** The page read last has the chapter's next page after it: a run at its number goes on to the chapter's end. */
   private morePages = false;
+  /** The Next pressed last says it stays in the story. */
+  private sure = false;
   /** A page looked at twice because it had next to no text. */
   private thin = '';
   /** Captures in a row that held nothing but saved chapters. */
@@ -530,7 +534,7 @@ export class AutoClip {
     if (this.stopped) throw new Stop();
 
     // Notices, pop-ups and menus have a few words too: is that all the page has, or is the chapter (or its lock) still to come?
-    if (book.words < MIN_STORY_WORDS && !more && !book.nextPage && this.waived.get('blank') !== url) {
+    if ((book.thin || book.words < MIN_STORY_WORDS) && !more && !book.nextPage && this.waived.get('blank') !== url) {
       if (this.thin !== url) {
         this.thin = url;
         await this.wait(3000);
@@ -573,7 +577,7 @@ export class AutoClip {
     }
 
     const name = storyNamed(book, this.runStory);
-    if (this.runStory && name && !sameClipStory(this.runStory, name) && this.waived.get('different') !== url) {
+    if (this.runStory && name && !this.sure && !sameClipStory(this.runStory, name) && this.waived.get('different') !== url) {
       const n = clipChapterNumber(book.chapters[0]?.title);
       if (!(this.prevNumber != null && n === this.prevNumber + 1)) return this.end(MESSAGES.different, { rule: 'different', url });
     }
@@ -773,6 +777,7 @@ export class AutoClip {
       if (!probe.disabled && !this.scrolls && page.readOn && (await this.readOn()) !== false) return;
       return this.end(MESSAGES.last);
     }
+    this.sure = !!probe.sure;
     this.lastLoadAt = this.deps.now();
     this.dwell = 0;
     this.before = { url: probe.url, title: probe.title, fp: probe.fp };
