@@ -82,7 +82,7 @@ export interface ReadOn extends PageProbe {
   from: { url: string; title?: string };
 }
 
-/** The site answered a page with an error (404, 429, 503) and that's what is on screen. */
+/** The site answered a page with an error (404, 429, 503) and that's what is on screen; 0: it didn't answer at all. */
 export interface HttpError {
   url: string;
   code: number;
@@ -91,7 +91,9 @@ export interface HttpError {
 /** What to tell the user about a page the site answered with an error. */
 export function siteError(code: number): string {
   const what =
-    code === 429
+    code === 0
+      ? 'There’s no connection to the site. Check that the phone is online'
+      : code === 429
       ? 'The site says there were too many requests. Give it a while'
       : code === 404 || code === 410
         ? `The site says this page doesn’t exist (error ${code}). Go to the right page`
@@ -102,14 +104,54 @@ export function siteError(code: number): string {
 }
 
 /** The error the page on screen is, if it's one (`error` may be of a page left since). */
-export const errorOf = (st: { url: string; error?: HttpError }) => (st.error && st.error.code >= 400 && cleanClipUrl(st.error.url) === cleanClipUrl(st.url) ? st.error.code : undefined);
+export const errorOf = (st: { url: string; error?: HttpError }) =>
+  st.error && (st.error.code === 0 || (st.error.code >= 400 && cleanClipUrl(st.error.url) === cleanClipUrl(st.url))) ? st.error.code : undefined;
+
+type Trouble = 'offline' | 'busy' | 'server' | 'missing' | 'press' | 'answer' | 'empty' | 'blank' | 'locked' | 'last';
+
+const S = 1000;
+const MIN = 60 * S;
+/**
+ * What a background run tries by itself before it asks the user: how long it rests, then whether it loads the page
+ * again. A site that says it's busy or broken gets longer rests, never more requests.
+ */
+export const RECOVERY: Record<Trouble, { rest: number; reload?: boolean }[]> = {
+  offline: [20 * S, MIN, 3 * MIN, 10 * MIN, 20 * MIN, 30 * MIN].map((rest) => ({ rest, reload: true })),
+  busy: [5 * MIN, 20 * MIN, 45 * MIN].map((rest) => ({ rest, reload: true })),
+  server: [MIN, 5 * MIN, 20 * MIN].map((rest) => ({ rest, reload: true })),
+  missing: [{ rest: 30 * S, reload: true }],
+  // Each try presses in another way (AutoClipPage.press).
+  press: [{ rest: 2 * S }, { rest: 5 * S, reload: true }, { rest: 5 * S }, { rest: MIN, reload: true }],
+  answer: [{ rest: 10 * S, reload: true }, { rest: MIN, reload: true }],
+  empty: [{ rest: 10 * S, reload: true }],
+  blank: [{ rest: 5 * S, reload: true }],
+  // Some pages show their "log in to read" until they know who's there.
+  locked: [{ rest: 5 * S }],
+  // No Next: perhaps the page had only half loaded. An end that isn't one would go unnoticed.
+  last: [{ rest: 4 * S }, { rest: 5 * S, reload: true }],
+};
+const RESTING: Record<Trouble, string> = {
+  offline: 'No connection to the site.',
+  busy: 'The site is busy, so FicShelf gives it a rest.',
+  server: 'The site has a problem of its own.',
+  missing: 'The site didn’t find the page.',
+  press: 'The next chapter didn’t come.',
+  answer: 'The page didn’t answer.',
+  empty: 'The page shows no story text.',
+  blank: 'Part of the page is still missing.',
+  locked: 'The page looks locked.',
+  last: 'No way on found yet.',
+};
 
 /** The browser, as the runner uses it. Each call may throw (time-out, an unreadable page). */
 export interface AutoClipPage {
   /** Where the browser is and whether it's loading (onNavigationStateChange / onLoadEnd). */
   state(): { url: string; loading: boolean; error?: HttpError };
   probe(): Promise<PageProbe>;
-  press(): Promise<PageProbe>;
+  /** `attempt`: 1 goes to the link's address instead of clicking, 2 takes the page's second best Next. */
+  press(attempt?: number): Promise<PageProbe>;
+  /** Loads the page on screen again. */
+  reload?(): Promise<void>;
   /** The capture script + parseClip; throws an ImportError with code 'empty' for a page without text. */
   capture(part?: CaptureAsk, saved?: SavedLookup): Promise<Captured>;
   /** `below`: only goes to text already there under what was read. Else scrolls to the end, for readers without a Next that load the following chapter into the same page. */
@@ -161,7 +203,7 @@ export interface AutoClipProgress {
 }
 
 export type AutoClipStatus =
-  | (AutoClipProgress & { state: 'running'; phase: 'reading' | 'saving' | 'waiting' | 'loading'; until?: number })
+  | (AutoClipProgress & { state: 'running'; phase: 'reading' | 'saving' | 'waiting' | 'loading' | 'resting'; until?: number; note?: string })
   | (AutoClipProgress & {
       state: 'paused';
       /** user: Pause; background: the app left the screen; blocked: a stop rule (message says which). */
@@ -265,6 +307,12 @@ export class AutoClip {
   private sure = false;
   /** A page looked at twice because it had next to no text. */
   private thin = '';
+  /** Tries at each kind of trouble since the last chapter was saved. */
+  private tries = new Map<Trouble, number>();
+  /** Which way Next is pressed (AutoClipPage.press). */
+  private attempt = 0;
+  /** The addresses of the pages saved: a reader that keeps one for every chapter starts over when it's loaded again. */
+  private addresses = new Set<string>();
   /** Captures in a row that held nothing but saved chapters. */
   private repeats = 0;
 
@@ -414,8 +462,48 @@ export class AutoClip {
     await Promise.race([this.deps.sleep(ms), this.woken]);
   }
 
-  private running_(phase: 'reading' | 'saving' | 'waiting' | 'loading', until?: number) {
-    this.emit({ ...this.progress, state: 'running', phase, ...(until ? { until } : {}) });
+  private running_(phase: 'reading' | 'saving' | 'waiting' | 'loading' | 'resting', until?: number, note?: string) {
+    this.emit({ ...this.progress, state: 'running', phase, ...(until ? { until } : {}), ...(note ? { note } : {}) });
+  }
+
+  /** Something went wrong: a background run tries the next thing it knows for that; when none is left, `giveUp`. */
+  private async trouble(kind: Trouble, giveUp: () => void) {
+    const n = this.tries.get(kind) ?? 0;
+    const plan = this.opts.background ? RECOVERY[kind][n] : undefined;
+    if (!plan) return giveUp();
+    this.tries.set(kind, n + 1);
+    const { page } = this.deps;
+    const until = this.deps.now() + plan.rest;
+    this.running_('resting', until, `${RESTING[kind]} ${plan.rest >= MIN ? `Trying again in ${Math.round(plan.rest / MIN)} min.` : 'Trying again…'}`);
+    while (this.deps.now() < until) {
+      await this.wait(until - this.deps.now());
+      // Paused meanwhile: resting goes on where it was.
+      await this.checkpoint();
+    }
+    const oneAddress = this.progress.saved > 1 && this.addresses.size === 1;
+    if (plan.reload && page.reload && !oneAddress) {
+      this.running_('loading');
+      await page.reload().catch(() => {});
+      await this.checkpoint();
+      this.lastLoadAt = this.deps.now();
+      // Loaded anew, it holds nothing that was read or added before.
+      this.added = undefined;
+      this.before = undefined;
+    }
+    this.errors = 0;
+    this.empties = 0;
+    this.repeats = 0;
+    this.thin = '';
+    this.dwell = 0;
+    // Still on the chapter saved last: on from there, another way. Else the page is looked at again.
+    if (this.prevUrl && cleanClipUrl(page.state().url) === this.prevUrl && !(this.before && kind !== 'press')) {
+      if (kind === 'press') this.attempt = (n + 1) % 3;
+      this.before = undefined;
+      this.step = 'press';
+    } else {
+      if (this.before) this.deadline = this.deps.now() + NEXT_WAIT_MS;
+      this.step = 'capture';
+    }
   }
 
   private async loop() {
@@ -454,6 +542,9 @@ export class AutoClip {
 
   /** What's on this page is in the story now. */
   private saved(book: ImportedBook, url: string) {
+    this.addresses.add(cleanClipUrl(url));
+    this.tries.clear();
+    this.attempt = 0;
     this.prevUrl = cleanClipUrl(url);
     this.prevPrint = textPrint(book);
     this.prevNumber = clipChapterNumber(book.chapters[book.chapters.length - 1]?.title) ?? this.prevNumber;
@@ -468,8 +559,7 @@ export class AutoClip {
   private async failed(e: unknown) {
     this.lastError = messageOf(e);
     if (++this.errors >= MAX_ERRORS) {
-      this.block(`Something went wrong ${MAX_ERRORS} times in a row: ${this.lastError}`);
-      return;
+      return this.trouble('answer', () => this.block(`Something went wrong ${MAX_ERRORS} times in a row: ${this.lastError}`));
     }
     await this.wait(2000);
   }
@@ -489,7 +579,11 @@ export class AutoClip {
     const code = errorOf(page.state());
     if ((probe.bot || (code && probe.botWidget)) && this.waived.get('bot') !== here) return this.block(MESSAGES.bot, { rule: 'bot', url: here });
     // An error page has words too: it's no chapter.
-    if (code && this.waived.get('bot') !== here && this.waived.get('error') !== here) return this.block(siteError(code), { rule: 'error', url: here });
+    if (code != null && this.waived.get('bot') !== here && this.waived.get('error') !== here) {
+      const ask = () => this.block(siteError(code), { rule: 'error', url: here });
+      const kind = code === 0 ? 'offline' : code === 429 ? 'busy' : code >= 500 ? 'server' : code === 404 ? 'missing' : undefined;
+      return kind ? this.trouble(kind, ask) : ask();
+    }
     let got: Captured;
     try {
       got = await page.capture(
@@ -507,13 +601,13 @@ export class AutoClip {
         return this.end(MESSAGES.last);
       }
       if (probe.botWidget && this.waived.get('bot') !== url) return this.block(MESSAGES.bot, { rule: 'bot', url });
-      if (probe.lock.length && this.waived.get('locked') !== url) return this.block(MESSAGES.locked, { rule: 'locked', url });
+      if (probe.lock.length && this.waived.get('locked') !== url) return this.trouble('locked', () => this.block(MESSAGES.locked, { rule: 'locked', url }));
       // A page still putting its text in: give it a moment (within the wait for the next chapter).
       if (this.before && this.deps.now() < this.deadline) {
         await this.wait(1500);
         return;
       }
-      if (++this.empties >= 2) return this.block(MESSAGES.empty);
+      if (++this.empties >= 2) return this.trouble('empty', () => this.block(MESSAGES.empty));
       await this.wait(3000);
       return;
     }
@@ -522,10 +616,10 @@ export class AutoClip {
     const { book } = got;
     const url = cleanClipUrl(got.url);
     const { added } = this;
-    if (probe.lock.length && this.waived.get('locked') !== url) return this.block(MESSAGES.locked, { rule: 'locked', url });
+    if (probe.lock.length && this.waived.get('locked') !== url) return this.trouble('locked', () => this.block(MESSAGES.locked, { rule: 'locked', url }));
 
     // Saving it would lose what isn't there yet, and nobody would know.
-    if (book.blank && this.waived.get('blank') !== url) return this.block(MESSAGES.blank, { rule: 'blank', url });
+    if (book.blank && this.waived.get('blank') !== url) return this.trouble('blank', () => this.block(MESSAGES.blank, { rule: 'blank', url }));
     this.morePages = !!probe.page;
     if (book.already?.all && (added || url === this.prevUrl || !this.deps.findClipped(url))) return this.nothingNew(url, probe.fp);
     // The page still shows chapters saved before: what's left is what it added.
@@ -540,7 +634,7 @@ export class AutoClip {
         await this.wait(3000);
         return;
       }
-      return this.block(MESSAGES.empty, { rule: 'blank', url });
+      return this.trouble('empty', () => this.block(MESSAGES.empty, { rule: 'blank', url }));
     }
 
     // Still the chapter saved last: the next one hasn't replaced it yet.
@@ -549,7 +643,7 @@ export class AutoClip {
         await this.wait(1500);
         return;
       }
-      return this.block(MESSAGES.notLoaded);
+      return this.trouble('press', () => this.block(MESSAGES.notLoaded));
     }
 
     // The chapter goes on on this page: its text joins what's saved of it.
@@ -650,7 +744,7 @@ export class AutoClip {
     // The site drew its text anew, or the run began on a chapter saved before: go on from there.
     if (++this.repeats > MAX_REPEATS) {
       this.repeats = 0;
-      return this.block(MESSAGES.notLoaded);
+      return this.trouble('press', () => this.block(MESSAGES.notLoaded));
     }
     if (this.added) this.scrolls = !this.nextAdds;
     this.added = undefined;
@@ -760,7 +854,7 @@ export class AutoClip {
     }
     let probe: PageProbe;
     try {
-      probe = await page.press();
+      probe = await page.press(this.attempt);
     } catch (e) {
       return this.failed(e);
     }
@@ -775,7 +869,7 @@ export class AutoClip {
       if (probe.lock.length) return this.block(MESSAGES.locked);
       // No Next at all: the reader may load the next chapter as you scroll.
       if (!probe.disabled && !this.scrolls && page.readOn && (await this.readOn()) !== false) return;
-      return this.end(MESSAGES.last);
+      return probe.disabled ? this.end(MESSAGES.last) : this.trouble('last', () => this.end(MESSAGES.last));
     }
     this.sure = !!probe.sure;
     this.lastLoadAt = this.deps.now();
@@ -811,7 +905,7 @@ export class AutoClip {
   /** Next did nothing: before giving up, whether the page goes on by scrolling. */
   private async stuck() {
     if (this.deps.page.readOn && !this.scrolls && (await this.readOn()) !== false) return;
-    this.block(MESSAGES.notLoaded);
+    return this.trouble('press', () => this.block(MESSAGES.notLoaded));
   }
 
   /** After a press: until the address or the main text changes and the page has loaded. */
@@ -823,7 +917,7 @@ export class AutoClip {
       await this.checkpoint();
       const st = page.state();
       if (st.loading) {
-        if (this.deps.now() >= this.deadline) return this.block(MESSAGES.notLoaded);
+        if (this.deps.now() >= this.deadline) return this.trouble('press', () => this.block(MESSAGES.notLoaded));
         continue;
       }
       if (hostOf(st.url) !== this.host) return this.block(MESSAGES.moved);

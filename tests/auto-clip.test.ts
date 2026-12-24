@@ -5,7 +5,7 @@
 // leaving the screen pause it; Stop ends it; a new story's first chapter and a page with several
 // chapters wait for the preview; readers that keep one address for every chapter work.
 
-import { AutoClip, dwellMs, errorOf, siteError, type ReadOn, MESSAGES, MIN_DWELL_MS, NEXT_WAIT_MS, summary, type AutoClipDeps, type AutoClipStatus, type AutoClipTarget, type Captured, type PageProbe } from '../src/features/autoClip';
+import { AutoClip, dwellMs, errorOf, RECOVERY, siteError, type ReadOn, MESSAGES, MIN_DWELL_MS, NEXT_WAIT_MS, summary, type AutoClipDeps, type AutoClipStatus, type AutoClipTarget, type Captured, type PageProbe } from '../src/features/autoClip';
 import { CLIP_PACES } from '../src/features/clipPace';
 import { ImportError, type ImportedBook } from '../src/import/types';
 import type { StoryKey } from '../src/sources/keys';
@@ -551,9 +551,9 @@ describe('a reader without a Next, which adds chapters as you scroll', () => {
     const r = reader([{ titles: ['Chapter 2'] }, { titles: ['Chapter 3'] }], { key: null, next: 'dead' });
     const end = await go(r);
     expect(r.saved.map((x) => x.title)).toEqual(['Chapter 1', 'Chapter 2', 'Chapter 3']);
-    // Pressed again once scrolling brings nothing: still nothing, so the user hears of it.
+    // Pressed again once scrolling brings nothing, then in every other way it knows: still nothing, so the user hears of it.
     expect(end).toMatchObject({ state: 'paused', message: MESSAGES.notLoaded });
-    expect(r.presses).toHaveLength(2);
+    expect(r.presses).toHaveLength(6);
   });
 
   it('a switched-off Next is the last chapter: nothing is scrolled for', async () => {
@@ -723,5 +723,80 @@ describe('pages that still show saved chapters', () => {
     void s.run.start();
     expect(await settle(s.run)).toMatchObject({ state: 'paused', message: MESSAGES.notLoaded });
     expect(s.saved).toHaveLength(1);
+  });
+});
+
+describe('trouble a background run gets over by itself', () => {
+  /** Three pages; `trouble(at, looks)` says what's wrong with a page at each look. */
+  function shaky(wrong: (at: number, loads: number) => Partial<{ code: number; dead: boolean; noNext: boolean; lock: string[] }>, background = true) {
+    const s = site(pages(3, (i) => ({ last: i === 2 })), { key: null, background });
+    const loads = [1, 1, 1];
+    const attempts: number[] = [];
+    const now = () => wrong(s.at, loads[s.at]);
+    const { state, probe, press } = s.deps.page;
+    s.deps.page.state = () => {
+      const { code } = now();
+      return { ...state(), ...(code != null ? { error: { url: state().url, code } } : {}) };
+    };
+    s.deps.page.probe = async () => ({ ...(await probe()), lock: now().lock ?? [] });
+    s.deps.page.press = async (attempt = 0) => {
+      attempts.push(attempt);
+      if (now().noNext) return { ...(await probe()), found: false, pressed: false };
+      if (now().dead && attempt !== 1) return { ...(await probe()), pressed: true };
+      return press();
+    };
+    s.deps.page.reload = async () => void loads[s.at]++;
+    void s.run.start();
+    return { s, loads, attempts, end: () => settle(s.run) };
+  }
+  const notes = (s: ReturnType<typeof shaky>['s']) => [...new Set(s.statuses.flatMap((x) => (x.state === 'running' && x.note ? [x.note] : [])))];
+
+  it('rests, then loads a page again that the site failed to give', async () => {
+    const r = shaky((at, loads) => (at === 1 && loads < 3 ? { code: 503 } : {}));
+    expect(await r.end()).toMatchObject({ state: 'finished', saved: 3 });
+    expect(r.loads).toEqual([1, 3, 1 + 1]);
+    expect(notes(r.s).slice(0, 2)).toEqual(['The site has a problem of its own. Trying again in 1 min.', 'The site has a problem of its own. Trying again in 5 min.']);
+  });
+
+  it('gives a busy site long rests, and few of them', async () => {
+    const start = 1_000_000;
+    const r = shaky((at) => (at === 1 ? { code: 429 } : {}));
+    expect(await r.end()).toMatchObject({ state: 'paused', message: siteError(429), saved: 1 });
+    expect(r.loads[1]).toBe(1 + RECOVERY.busy.length);
+    expect(r.s.deps.now() - start).toBeGreaterThan(70 * 60_000);
+  });
+
+  it('waits for the connection to come back', async () => {
+    const r = shaky((at, loads) => (at === 0 && loads < 5 ? { code: 0 } : {}));
+    expect(await r.end()).toMatchObject({ state: 'finished', saved: 3 });
+    expect(notes(r.s)[0]).toBe('No connection to the site. Trying again…');
+  });
+
+  it('goes to the link’s own address when clicking it does nothing', async () => {
+    const r = shaky((at) => (at === 1 ? { dead: true } : {}));
+    expect(await r.end()).toMatchObject({ state: 'finished', saved: 3 });
+    expect(r.attempts.slice(0, 3)).toEqual([0, 0, 1]);
+  });
+
+  it('doesn’t take a page without a Next for the end before it has loaded it again', async () => {
+    const r = shaky((at, loads) => (at === 1 && loads === 1 ? { noNext: true } : {}));
+    expect(await r.end()).toMatchObject({ state: 'finished', saved: 3 });
+  });
+
+  it('looks twice at a page that seems locked', async () => {
+    let looks = 0;
+    const r = shaky((at) => (at === 1 && looks++ < 1 ? { lock: ['Log in to read'] } : {}));
+    expect(await r.end()).toMatchObject({ state: 'finished', saved: 3 });
+  });
+
+  it('asks at once in the visible browser, and Pause works while it rests', async () => {
+    const r = shaky((at) => (at === 0 ? { code: 503 } : {}), false);
+    expect(await r.end()).toMatchObject({ state: 'paused', message: siteError(503) });
+    const p = shaky((at) => (at === 0 ? { code: 503 } : {}));
+    p.s.deps.sleep = () => new Promise(() => {});
+    for (let i = 0; i < 20 && p.s.run.current.state === 'running'; i++) await new Promise((x) => setTimeout(x, 0));
+    p.s.run.pause();
+    expect(p.s.run.current).toMatchObject({ state: 'paused', reason: 'user' });
+    p.s.run.stop();
   });
 });

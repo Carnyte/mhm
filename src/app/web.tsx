@@ -68,6 +68,7 @@ const PHASES: Record<string, string> = {
   saving: 'Saving…',
   waiting: 'Waiting a moment, as a reader would…',
   loading: 'Opening the next chapter…',
+  resting: 'Trying again…',
 };
 
 const newNonce = () => Math.random().toString(36).slice(2) + Date.now().toString(36);

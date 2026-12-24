@@ -13,7 +13,7 @@ jest.mock('react-native-webview', () => {
   const React = require('react');
   const WebView = React.forwardRef((props: Record<string, unknown>, ref: unknown) => {
     mockWeb.props = props;
-    React.useImperativeHandle(ref, () => ({ injectJavaScript: (s: string) => mockWeb.injected.push(s) }));
+    React.useImperativeHandle(ref, () => ({ injectJavaScript: (s: string) => mockWeb.injected.push(s), reload: () => {} }));
     return null;
   });
   return { WebView };
@@ -105,6 +105,14 @@ it('loads the job’s page out of sight, asks for the user at a lock, and goes o
   await until(() => mockWeb.injected.some((x) => x.includes(`"type":"${CLIP_MESSAGE}"`)), 'the capture');
   const capture = last(`"type":"${CLIP_MESSAGE}"`);
   await post({ type: CLIP_MESSAGE, nonce: nonceOf(capture), url: URL1, title: 'Locked', html: '<html><body><p>Unlock this episode.</p></body></html>' });
+  // Looked at once more after a moment, before the user is asked.
+  expect(clipJobsStore.get()[0].state).toBe('running');
+  const looks = mockWeb.injected.length;
+  for (let i = 0; i < 700 && mockWeb.injected.length === looks; i++) await act(async () => new Promise((r) => setTimeout(r, 10)));
+  const shots = mockWeb.injected.length;
+  await post({ type: NEXT_MESSAGE, nonce: nonceOf(last('"action":"find"')), action: 'find', url: URL1, found: false, fp: 'x', lock: ['Unlock (5 coins)'] });
+  await until(() => mockWeb.injected.length > shots, 'the second capture');
+  await post({ type: CLIP_MESSAGE, nonce: nonceOf(last(`"type":"${CLIP_MESSAGE}"`)), url: URL1, title: 'Locked', html: '<html><body><p>Unlock this episode.</p></body></html>' });
   await until(() => clipJobsStore.get()[0]?.state === 'needs-user', 'the lock');
 
   expect(text()).toContain('reads.example.com needs you to continue clipping');

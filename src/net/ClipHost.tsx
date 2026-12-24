@@ -18,6 +18,11 @@ import { clipEngine, clipJobsStore, clipRunStore, type ClipHostApi, type ClipJob
 import type { HttpError } from '../features/autoClip';
 import { doubtSummary } from '../features/clipCheck';
 import { appendClip, clipDoubts, commitClip, extendClip, findClippedPage, savedChapters } from '../features/clips';
+import { playerStore } from '../audio/state';
+import { ClipAway } from '../features/clipAway';
+import { notifyClipping } from '../features/clipNotify';
+import { keepGoing } from '../native/keepGoing';
+import { clipSettings } from '../state/settings';
 import { useStore } from '../state/store';
 import { clipPage, type Ask } from './clipPage';
 import { CLIP_MESSAGE } from './clipScript';
@@ -79,8 +84,25 @@ export function ClipHost() {
           setPage((p) => ({ key: (p?.key ?? 0) + 1, uri }));
         }),
       // `ask` reads its refs when a script is asked for, never while rendering.
-      // eslint-disable-next-line react-hooks/refs
-      page: { ...clipPage(ask), state: () => here.current },
+      page: {
+        // eslint-disable-next-line react-hooks/refs
+        ...clipPage(ask),
+        state: () => here.current,
+        reload: () =>
+          new Promise<void>((resolve) => {
+            here.current = { ...here.current, loading: true, error: undefined };
+            const timer = setTimeout(() => {
+              loaded.current = null;
+              resolve();
+            }, LOAD_MS);
+            loaded.current = () => {
+              clearTimeout(timer);
+              loaded.current = null;
+              resolve();
+            };
+            ref.current?.reload();
+          }),
+      },
       show: () => {},
     };
   }, []);
@@ -99,10 +121,24 @@ export function ClipHost() {
       check: async (key) => doubtSummary(await clipDoubts(key)),
       onEnded: (j) => toast(endedMessage(j), j.state === 'done' ? 'success' : 'info'),
     });
-    const sub = AppState.addEventListener('change', (st) => clipEngine.setActive(st === 'active'));
+    const away = new ClipAway({
+      keep: keepGoing,
+      allowed: () => clipSettings().away,
+      listening: () => playerStore.get().status === 'playing',
+      setActive: (on) => clipEngine.setActive(on),
+      notify: (title, body) => void notifyClipping(title, body),
+    });
+    const changed = () => away.changed(clipJobsStore.get(), clipRunStore.get().status);
+    changed();
+    const offJobs = clipJobsStore.subscribe(changed);
+    const offRun = clipRunStore.subscribe(changed);
+    const sub = AppState.addEventListener('change', (st) => void away.appState(st));
     const pending = waiters.current;
     return () => {
       sub?.remove();
+      offJobs();
+      offRun();
+      away.dispose();
       clipEngine.detach(host);
       for (const w of pending.values()) clearTimeout(w.timer);
       pending.clear();
@@ -173,6 +209,8 @@ export function ClipHost() {
         incognito={false}
         onLoadStart={() => (here.current = { ...here.current, loading: true, error: undefined })}
         onHttpError={(e) => (here.current = { ...here.current, error: { url: e.nativeEvent.url, code: e.nativeEvent.statusCode } })}
+        // No connection, no such site: nothing came at all.
+        onError={(e) => (here.current = { ...here.current, error: { url: e.nativeEvent.url, code: 0 } })}
         onLoadEnd={() => {
           here.current = { ...here.current, loading: false };
           loaded.current?.();

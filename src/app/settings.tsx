@@ -269,6 +269,11 @@ export default function SettingsScreen() {
             )
           }
         />
+        <Row
+          title="Keep clipping when you leave FicShelf"
+          subtitle="“Clip the whole story” goes on while you use other apps or lock the phone, for as long as iOS allows, and tells you when it needs you"
+          right={<Switch value={clip.away} onValueChange={(v) => updateSource('local', { clipAway: v })} accessibilityLabel="Keep clipping when you leave FicShelf" />}
+        />
         <Row icon="layers-outline" title="Clipping in the background" subtitle="Stories FicShelf is clipping by itself" onPress={() => router.push('/clips')} />
         <Row
           title="Save next chapters without asking"

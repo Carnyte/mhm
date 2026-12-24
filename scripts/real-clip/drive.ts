@@ -77,6 +77,7 @@ export async function runOn(ctx: BrowserContext, url: string, count: number, bac
       }
     },
     state: () => ({ url: page.url(), loading, error }),
+    reload: async () => void (await page.reload({ waitUntil: 'load', timeout: 30_000 }).catch(() => {})),
   };
   const key = 'local:check' as StoryKey;
   // A background run starts with no story: its first page makes one.

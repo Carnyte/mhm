@@ -41,11 +41,11 @@ const fromOf = (m: Record<string, unknown>) => {
 };
 
 /** Everything of AutoClipPage but `state` (each browser keeps that itself). */
-export function clipPage(ask: Ask): Omit<Required<AutoClipPage>, 'state'> {
+export function clipPage(ask: Ask): Omit<Required<AutoClipPage>, 'state' | 'reload'> {
   const probe = async () => toProbe(await ask(NEXT_MESSAGE, findNextScript));
   return {
     probe,
-    press: async () => toProbe(await ask(NEXT_MESSAGE, pressNextScript)),
+    press: async (attempt = 0) => toProbe(await ask(NEXT_MESSAGE, (nonce) => pressNextScript(nonce, attempt))),
     readOn: async (below = false): Promise<ReadOn> => {
       const m = await ask(NEXT_MESSAGE, (nonce) => readOnScript(nonce, { below }), READ_ON_MAX_MS + 8000);
       // Whatever loaded, a lock notice or a bot check on the page now counts.

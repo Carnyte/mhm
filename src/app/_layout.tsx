@@ -58,6 +58,7 @@ function useNotificationRouting(enabled: boolean) {
       const key = normalizeKey(data?.storyKey) ?? normalizeKey(data?.storyId);
       if (key) router.push({ pathname: '/story/[id]', params: { id: key } });
       // Kindle-style: the list of new chapters is a pushed screen (Updates isn't a tab there).
+      else if (data?.screen === 'clips') router.push('/clips');
       else if (data?.screen === 'updates') router.push(lookOf() === 'kindle' ? '/new-chapters' : '/updates');
     };
     Notifications.getLastNotificationResponseAsync().then((r) => r && go(r.notification.request.content.data));

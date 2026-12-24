@@ -207,9 +207,9 @@ document.querySelectorAll('p').forEach(function (p) { io.observe(p); });</script
  * to; 'window': only the paragraphs near the screen are in the page, the others are taken out again; 'teaser': chapter 3
  * shows two paragraphs and a notice to subscribe; 'paid': chapter 3 has a price in the chapter list, the only way on;
  * 'aside': the site puts its whole reader in an <aside>; 'gate': the same, and chapter 3 is a patrons' notice above long comments (both as
- * wanderinginn.com, seen 2026-12-24).
+ * wanderinginn.com, seen 2026-12-24); 'swallow': an advert's script stops clicks on Next; 'flaky': the site answers 503 the first two times.
  */
-const HARD = ['list', 'pick', 'icon', 'div', 'fade', 'window', 'teaser', 'paid', 'aside', 'gate'] as const;
+const HARD = ['list', 'pick', 'icon', 'div', 'fade', 'window', 'teaser', 'paid', 'aside', 'gate', 'swallow', 'flaky'] as const;
 type Hard = (typeof HARD)[number];
 const hardPage = (kind: Hard, n: number) => {
   const on = n < 3 ? `/${kind}/${n + 1}` : '';
@@ -225,6 +225,8 @@ const hardPage = (kind: Hard, n: number) => {
     window: on ? `<a href="${on}">Next chapter</a>` : '',
     teaser: on ? `<a href="${on}">Next chapter</a>` : '',
     aside: on ? `<a href="${on}">Next chapter</a>` : '',
+    swallow: on ? `<a href="${on}" id="nx">Next chapter</a><script>document.addEventListener('click', function (e) { e.preventDefault(); e.stopImmediatePropagation(); }, true);</script>` : '',
+    flaky: on ? `<a href="${on}">Next chapter</a>` : '',
     gate: on ? `<a href="${on}">Next chapter</a>` : '',
     paid: `<ul>${[1, 2, 3].map((k) => `<li><a href="/paid/${k}">Chapter ${k}: ${names[k]}</a>${k === 3 ? ' <span>12 coins</span>' : ''}</li>`).join('')}</ul>`,
   };
@@ -338,12 +340,14 @@ async function main() {
 
     // "Clip the next chapters" on sites served from here.
     const newSites = async () => {
+      let failing = 2;
       const sites = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
       await sites.route('https://**/*', (route) => {
       const u = new URL(route.request().url());
       const m = u.pathname.match(/^\/(s|cf)\/(\d+)$/);
       const scroll = u.hostname === 'scroll.example.test' ? (u.pathname === '/box' ? 'box' : u.pathname === '/scroll/1' ? 'address' : null) : null;
       const paged = u.pathname.match(/^\/(both|turn)\/(\d)$/);
+      if (u.pathname === '/flaky/2' && failing-- > 0) return route.fulfill({ status: 503, contentType: 'text/html', body: `<p>${LOREM} ${LOREM}</p>` });
       const lazy = u.pathname.match(/^\/lazy\/(\d)$/);
       const hard = u.hostname === 'hard.example.test' ? u.pathname.match(/^\/([a-z]+)\/([1-3])$/) : null;
       const body = hard ? hardPage(hard[1] as Hard, Number(hard[2])) : paged ? pagedPage(paged[1] as 'both' | 'turn', Number(paged[2]), Number(u.searchParams.get('page') ?? 1)) : lazy ? lazyPage(Number(lazy[1])) : u.hostname === 'under.example.test' && u.pathname === '/under/3' ? underPage() : scroll ? scrollPage(scroll) : u.hostname === 'spa.example.test' && u.pathname === '/viewer' ? SPA : m ? (m[1] === 's' ? staticPage(Number(m[2]), 3) : cfPage(Number(m[2]))) : null;

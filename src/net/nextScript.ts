@@ -99,8 +99,8 @@ export const LOCKED_TEXT_PATTERN =
 export const NEXT_SCORE_MIN = 30;
 
 /** The JavaScript to inject for one find / press / report. Ends with `true;` as injectJavaScript wants. */
-export function nextScript(nonce: string, action: NextAction): string {
-  const cfg = { type: NEXT_MESSAGE, nonce, action, words: [...NEXT_WORDS, ...NEXT_PAGE_WORDS], pages: NEXT_PAGE_WORDS, prefixes: NEXT_PREFIXES, lock: LOCK_PATTERN, strong: LOCKED_TEXT_PATTERN, min: NEXT_SCORE_MIN };
+export function nextScript(nonce: string, action: NextAction, attempt = 0): string {
+  const cfg = { type: NEXT_MESSAGE, nonce, action, attempt, words: [...NEXT_WORDS, ...NEXT_PAGE_WORDS], pages: NEXT_PAGE_WORDS, prefixes: NEXT_PREFIXES, lock: LOCK_PATTERN, strong: LOCKED_TEXT_PATTERN, min: NEXT_SCORE_MIN };
   return `(function () {
   var C = ${JSON.stringify(cfg)};
   function post(m) {
@@ -482,10 +482,15 @@ export function nextScript(nonce: string, action: NextAction): string {
       });
     }
     if (C.action === 'press') {
+      // The best one was pressed and nothing came of it: another that leads somewhere else.
+      if (C.attempt === 2 && best) {
+        for (i = 0; i < usable.length; i++) if (usable[i].el !== best.el && (!usable[i].el.href || usable[i].el.href !== best.el.href)) { best = usable[i]; break; }
+      }
       m.pressed = !!best;
       post(m);
       if (best) {
-        if (best.head) location.assign(best.el.href);
+        // A click an advert or a broken script swallows: the link's own address does the same.
+        if (best.head || (C.attempt === 1 && best.el.tagName === 'A' && /^https?:/i.test(best.el.href) && !/^#/.test(best.el.getAttribute('href') || '#'))) location.assign(best.el.href);
         else if (best.pick != null) {
           best.el.selectedIndex = best.pick;
           best.el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -506,6 +511,6 @@ true;`;
 /** Finds the site's Next and the page's signals, without clicking anything. */
 export const findNextScript = (nonce: string) => nextScript(nonce, 'find');
 /** Clicks the site's Next once, as a tap would (only a usable one: never buy / unlock / hidden / disabled). */
-export const pressNextScript = (nonce: string) => nextScript(nonce, 'press');
+export const pressNextScript = (nonce: string, attempt = 0) => nextScript(nonce, 'press', attempt);
 /** Every candidate with its score, for "What Clip sees". */
 export const reportNextScript = (nonce: string) => nextScript(nonce, 'report');

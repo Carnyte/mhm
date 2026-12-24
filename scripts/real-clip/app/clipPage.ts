@@ -41,10 +41,10 @@ export function clipPage(ask: real.Ask): ReturnType<typeof real.clipPage> {
         }
       }
     },
-    press: async () => {
+    press: async (attempt) => {
       await atNext();
-      const p = await page.press();
-      note('press', { url: p.url, pressed: p.pressed, disabled: p.disabled, lock: p.lock, bot: p.bot });
+      const p = await page.press(attempt);
+      note('press', { attempt, url: p.url, pressed: p.pressed, disabled: p.disabled, lock: p.lock, bot: p.bot });
       return p;
     },
     readOn: async (below) => {

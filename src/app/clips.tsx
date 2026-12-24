@@ -7,6 +7,9 @@ import { ScrollView, View } from 'react-native';
 import { Empty } from '../components/states';
 import { Button, Card, T } from '../components/ui';
 import { clipEngine, clipRunStore, useClipJobs, type ClipJob } from '../features/clipJobs';
+import { awayStore, awaySummary } from '../features/clipAway';
+import { keepGoing } from '../native/keepGoing';
+import { clipSettings, useSettings } from '../state/settings';
 import { useStore } from '../state/store';
 import { useTheme } from '../theme';
 import { pluralize, relativeMs } from '../utils/format';
@@ -16,12 +19,13 @@ const PHASES: Record<string, string> = {
   saving: 'Saving…',
   waiting: 'Waiting a moment, as a reader would…',
   loading: 'Opening the next chapter…',
+  resting: 'Trying again…',
 };
 
-function stateLine(job: ClipJob, phase?: string): string {
+function stateLine(job: ClipJob, phase?: string, note?: string): string {
   switch (job.state) {
     case 'running':
-      return phase ? (PHASES[phase] ?? 'Clipping…') : 'Starting…';
+      return note ? note : phase ? (PHASES[phase] ?? 'Clipping…') : 'Starting…';
     case 'queued':
       return 'Waiting for the clipping before it to finish';
     case 'needs-user':
@@ -37,6 +41,7 @@ function JobCard({ job }: { job: ClipJob }) {
   const c = useTheme();
   const run = useStore(clipRunStore, (s) => s);
   const phase = run.id === job.id && run.status?.state === 'running' ? run.status.phase : undefined;
+  const note = phase === 'resting' && run.status?.state === 'running' ? run.status.note : undefined;
   const live = job.state !== 'done' && job.state !== 'stopped';
   return (
     <Card style={{ gap: 8 }}>
@@ -47,7 +52,7 @@ function JobCard({ job }: { job: ClipJob }) {
         {job.site} · {pluralize(job.saved, 'chapter')} saved · {relativeMs(job.updatedAt)}
       </T>
       <T size={14} style={{ color: job.state === 'needs-user' ? c.warning : c.text }}>
-        {stateLine(job, phase)}
+        {stateLine(job, phase, note)}
       </T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {job.state === 'needs-user' && run.id === job.id && <Button small title="Show the page" icon="open-outline" onPress={() => clipEngine.show(true)} />}
@@ -63,6 +68,8 @@ function JobCard({ job }: { job: ClipJob }) {
 export default function ClipsScreen() {
   const c = useTheme();
   const jobs = useClipJobs();
+  const away = useStore(awayStore, (s) => s);
+  const goesOn = clipSettings(useSettings()).away && !!keepGoing;
   const order = { running: 0, 'needs-user': 1, queued: 2, paused: 3, done: 4, stopped: 5 } as const;
   const list = [...jobs].sort((a, b) => order[a.state] - order[b.state] || b.updatedAt - a.updatedAt);
   const finished = jobs.some((j) => j.state === 'done' || j.state === 'stopped');
@@ -78,8 +85,11 @@ export default function ClipsScreen() {
       ) : (
         <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }}>
           <T muted size={13} style={{ lineHeight: 18 }}>
-            FicShelf clips one chapter at a time at your pace (Settings → Clipping) while it’s open. It pauses when you leave the app and goes on when you
-            come back. When a site wants you to log in or check you’re human, a banner asks you.
+            FicShelf clips one chapter at a time at your pace (Settings → Clipping).{' '}
+            {goesOn
+              ? 'It goes on while you use other apps or lock the phone, for as long as iOS allows, and from where it was when you come back. Closing FicShelf in the app switcher stops it until you open it again.'
+              : 'It pauses when you leave the app and goes on when you come back.'}{' '}
+            When a site wants you to log in or check you’re human, it asks you.{away ? ` ${awaySummary(away)}` : ''}
           </T>
           {list.map((j) => (
             <JobCard key={j.id} job={j} />

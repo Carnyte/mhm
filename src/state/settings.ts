@@ -77,14 +77,16 @@ export interface SourceSettings {
   clipQuick?: boolean;
   /** Clipping: how many chapters "Clip the next chapters" offers first. */
   clipBatch?: number;
+  /** Clipping: background jobs go on while the app isn't on screen (on unless turned off). */
+  clipAway?: boolean;
 }
 
 /** The clipping settings as stored, with anything odd replaced by the defaults. */
-export function clipSettings(st: AppSettings = settingsStore.get()): { pace: ClipPace; quick: boolean; batch: number } {
+export function clipSettings(st: AppSettings = settingsStore.get()): { pace: ClipPace; quick: boolean; batch: number; away: boolean } {
   const l = st.sources.local ?? { enabled: true };
   const pace = l.clipPace && l.clipPace in CLIP_PACES ? l.clipPace : 'normal';
   const batch = Number.isInteger(l.clipBatch) && l.clipBatch! >= 1 && l.clipBatch! <= MAX_CLIP_RUN ? l.clipBatch! : 10;
-  return { pace, quick: l.clipQuick === true, batch };
+  return { pace, quick: l.clipQuick === true, batch, away: l.clipAway !== false };
 }
 
 /** The app's look: the Kindle-style one (P-UI1) or the classic one it had before. */

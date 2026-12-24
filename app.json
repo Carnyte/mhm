@@ -98,6 +98,7 @@
     },
     "plugins": [
       "./plugins/withoutPushEntitlement",
+      "./plugins/withClipBackground",
       "expo-router",
       "expo-sqlite",
       "expo-background-task",
