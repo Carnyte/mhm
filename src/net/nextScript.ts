@@ -153,6 +153,7 @@ export function nextScript(nonce: string, action: NextAction, attempt = 0): stri
     for (var i = 0; i < out.length; i++) { var s = squash(out[i]); if (s) res.push(s); }
     return res;
   }
+  var BACK = /^(?:prev|previous|back|last chapter|zurück|précédent|anterior|назад|предыдущ|이전|前へ|前の|上一)/i;
   function trimArrows(s) { return s.replace(/^[\\s›»→>‹«←<:.|·–—-]+|[\\s›»→>‹«←<:.|·–—-]+$/g, ''); }
   function isNext(label) {
     var n = label.toLowerCase();
@@ -319,7 +320,7 @@ export function nextScript(nonce: string, action: NextAction, attempt = 0): stri
     var list = [];
     var relLink = document.querySelector('link[rel~=next][href]');
     var relHref = relLink ? relLink.href : '';
-    var SEL = 'a[href],a[rel],button,[role=button],[role=link],input[type=button],input[type=submit],[onclick]';
+    var SEL = 'a,button,[role=button],[role=link],input[type=button],input[type=submit],[onclick]';
     var els = Array.prototype.slice.call(document.querySelectorAll(SEL));
     for (var r = 0; r < SHADOWS.length; r++) els = els.concat(Array.prototype.slice.call(SHADOWS[r].querySelectorAll(SEL)));
     for (var i = 0; i < els.length; i++) {
@@ -330,8 +331,12 @@ export function nextScript(nonce: string, action: NextAction, attempt = 0): stri
       if (rel) score += 50;
       var named = false;
       for (var j = 0; j < ls.length; j++) if (isNext(ls[j])) { named = true; break; }
+      // "Глава 2 →" in a box called next, while this is chapter 1.
+      if (!named && el.tagName !== 'INPUT' && (nextNamed(el) || (el.parentElement && nextNamed(el.parentElement))) && ls.length && numberIn(ls[0]) >= 0 && numberIn(ls[0]) === hereNumber() + 1) named = true;
       if (named) score += 30 + (CHAPTERISH.test(ls.join(' ')) ? 10 : 0);
       if (nextNamed(el)) score += 15;
+      // The way back, whatever a hint in the page's head says (it may have stayed on an earlier chapter).
+      if (!named && BACK.test(trimArrows((ls[0] || '').toLowerCase()))) { if (relHref && el.href === relHref) relHref = ''; continue; }
       if (score === 0) continue;
       if (el.closest('nav,footer,[role=navigation]') || inside(el, PAGER)) score += 10;
       // A comment section's pager (rel=next included) never beats the reader's own Next.
@@ -345,7 +350,7 @@ export function nextScript(nonce: string, action: NextAction, attempt = 0): stri
       else if (disabled(el)) c.disabled = true;
       list.push(c);
     }
-    if (relLink && /^https?:/i.test(relHref)) list.push({ el: relLink, label: 'rel=next', tag: 'link', kind: 'link', score: 40, order: els.length, y: -1, head: true });
+    if (relLink && /^https?:/i.test(relHref) && relHref.split('#')[0] !== location.href.split('#')[0]) list.push({ el: relLink, label: 'rel=next', tag: 'link', kind: 'link', score: 40, order: els.length, y: -1, head: true });
     list.sort(function (a, b) { return b.score - a.score || b.y - a.y || b.order - a.order; });
     return list;
   }
@@ -407,10 +412,11 @@ export function nextScript(nonce: string, action: NextAction, attempt = 0): stri
           break;
         }
       }
-      var links = document.querySelectorAll('a[href]');
+      var links = document.querySelectorAll('a');
       for (i = 0; i < links.length; i++) {
         el = links[i];
-        if (!sibling(el.getAttribute('href')) || inside(el, COMMENTS)) continue;
+        // Without an address a script takes the click.
+        if ((el.hasAttribute('href') && !/^(?:#|javascript:)/i.test(el.getAttribute('href')) && !sibling(el.getAttribute('href'))) || inside(el, COMMENTS)) continue;
         var label = labels(el)[0] || squash(el.textContent);
         // "Iron Harbour, Chapter 13" is another story's: the number comes first in a story's own list.
         if (numberIn(label, true) !== n + 1 || label.search(/\\d/) > 16) continue;

@@ -54,6 +54,32 @@ describe('parseClip', () => {
     expect(book.words).toBeGreaterThan(400);
   });
 
+  it('goes by the heading when the page’s title has stayed on an earlier chapter', async () => {
+    const saved = async (back: number) => (back ? undefined : { title: 'Chapter 3', html: '<p>else</p>', url: 'https://r.example/b/Chapter-3_9' });
+    const clip = (h: string, url: string) => parseClip(page({ title: 'Free Chapter 1 of Glass Online | R', body: `<article><h1>${h}</h1>${paras(5)}</article>` }), url, { title: 'Free Chapter 1 of Glass Online | R', saved });
+    expect((await clip('Chapter 4', 'https://r.example/b/Chapter-4_10')).chapters[0].title).toBe('Chapter 4');
+    expect((await clip('Chapter 4: Dusk', 'https://r.example/b/x')).chapters[0].title).toBe('Chapter 4: Dusk');
+    // A heading that fits neither the address nor the story so far is no better than the title.
+    expect((await clip('Chapter 77', 'https://r.example/b/x')).chapters[0].title).toBe('Chapter 1');
+  });
+
+  it('reads the titles web novel platforms use', async () => {
+    // Shapes seen on kakuyomu.jp, tapas.io, author.today, goodnovel.com and wuxiaworld.com (2026-12-24), names made up.
+    const clip = async (title: string, url: string, site?: string) => {
+      const b = await parseClip(page({ title, head: site ? `<meta property="og:site_name" content="${site}">` : '', body: `<article>${paras(4)}</article>` }), url, { title });
+      return [b.title, b.chapters[0].title];
+    };
+    expect(await clip('第1話　硝子の庭 - 硝子の果樹園（作家） - カクヨム', 'https://kakuyomu.jp/works/1/episodes/2', 'カクヨム - 「書ける、読める」小説サイト')).toEqual(['硝子の果樹園', '第1話 硝子の庭']);
+    expect(await clip('Read Glass Orchard :: Chapter 1 [Prologue] | Tapas Novels', 'https://tapas.io/episode/5', 'Read Glass Orchard :: Chapter 1 [Prologue]')).toEqual(['Glass Orchard', 'Chapter 1 [Prologue]']);
+    expect(await clip('Книга Стеклянный сад, Глава 1, Писатель Иван читать онлайн', 'https://author.today/reader/5', 'Author.Today')).toEqual(['Стеклянный сад', 'Глава 1']);
+    expect(await clip('Free Chapter 12 of The Glass Orchard Online | GoodNovel', 'https://www.goodnovel.com/book/x_1/Chapter-12_5')).toEqual(['The Glass Orchard', 'Chapter 12']);
+    expect(await clip('Glass Orchard - Chapter 1: Genius No More', 'https://www.wuxiaworld.com/novel/glass/go-chapter-1')).toEqual(['Glass Orchard', 'Chapter 1: Genius No More']);
+    // Not every "of", "read" or comma.
+    expect(await clip('Chapter 5: The House of Cards - Glass', 'https://r.example/5')).toEqual(['Glass', 'Chapter 5: The House of Cards']);
+    expect(await clip('Read or Die - Chapter 2', 'https://r.example/5')).toEqual(['Read or Die', 'Chapter 2']);
+    expect(await clip('Tapas of Seville - Chapter 2', 'https://r.example/5')).toEqual(['Tapas of Seville', 'Chapter 2']);
+  });
+
   it('says when a page has next to no text but headings', async () => {
     const heads = Array.from({ length: 9 }, () => `<h5>${words(12)}</h5>`).join('');
     const clip = (body: string) => parseClip(page({ title: 'Glass', body: `<main><h2>Welcome back</h2>${heads}${body}</main>` }), URL, { title: 'Glass' });

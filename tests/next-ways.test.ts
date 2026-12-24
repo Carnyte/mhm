@@ -34,6 +34,27 @@ describe('the way on without a Next', () => {
     expect(run(list(li(10) + li(11) + li(12))).found).toBe(false);
   });
 
+  it('is a control without an address that names the next chapter, in a box called next (author.today)', () => {
+    document.title = 'Книга Сад, Глава 12, Писатель читать онлайн';
+    const pager = (n: number) => `<ul class="pager"><li class="previous"><a>← <span>Глава ${n - 2}</span></a></li><li class="next"><a data-bind="click: go"><span>Глава ${n}</span> →</a></li></ul>`;
+    expect(run(pager(13))).toMatchObject({ found: true, label: 'Глава 13 →' });
+    expect(run(pager(20)).found).toBe(false);
+    expect(run('<p><a>Глава 13</a></p>')).toMatchObject({ found: true });
+  });
+
+  it('is never the way back, even when the page’s hidden hint has stayed on an earlier chapter (goodnovel.com)', () => {
+    document.head.innerHTML = '<link rel="next" href="/read/tale/11">';
+    const m = run('<a class="btn" href="/read/tale/11">Previous Chapter</a><a class="btn" href="/read/tale/13">Next Chapter</a>');
+    expect(m.label).toBe('Next Chapter');
+    expect(run('<a href="/read/tale/11">Previous</a>').found).toBe(false);
+    // The hint still counts where nothing speaks against it.
+    document.head.innerHTML = '<link rel="next" href="/read/tale/13">';
+    expect(run('<a href="/read/tale/11">Previous</a>')).toMatchObject({ found: true, label: 'rel=next' });
+    document.head.innerHTML = '<link rel="next" href="/read/tale/12">';
+    expect(run('').found).toBe(false);
+    document.head.innerHTML = '';
+  });
+
   it('is never looked for where there is a Next, or a switched-off one', () => {
     expect(run(`${list(li(12) + li(13))}<a href="/read/tale/13b">Next</a>`)).toMatchObject({ label: 'Next' });
     expect(run(`${list(li(12) + li(13))}<button disabled>Next</button>`)).toMatchObject({ found: false, disabled: true });

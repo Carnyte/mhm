@@ -78,7 +78,7 @@ export function cleanClipUrl(url: string): string {
   return u.toString().replace(/\?$/, '');
 }
 
-const SEPARATOR = /\s+[|\-–—·•:»]\s+/;
+const SEPARATOR = /\s+(?:[|\-–—·•:»]|::)\s+/;
 
 /** Letters and digits only, lower case: "Royal Road" and "royalroad.com" compare equal. */
 const squash = (s: string) => s.toLowerCase().replace(/\.(?:com|net|org|io|co|me|info|xyz)$/, '').replace(/[^\p{L}\p{N}]+/gu, '');
@@ -101,8 +101,11 @@ function hostNames(host: string): Set<string> {
 /** The title without the site's name at its start or end ("Story - Chapter 3 | Site" → "Story - Chapter 3"). */
 export function stripSiteName(title: string, host: string, siteName?: string): string {
   const names = hostNames(host);
-  if (siteName) names.add(squash(siteName));
-  const isSite = (s: string) => names.has(squash(s)) || names.has(squash(s.replace(/^the\s+/i, '')));
+  // "カクヨム - 「書ける…」小説サイト": the name, then what it is.
+  if (siteName) for (const n of [siteName, siteName.split(SEPARATOR)[0]]) names.add(squash(n));
+  // "Tapas Novels" on tapas.io.
+  const kind = (s: string) => squash(s.replace(/\s+(?:web\s*)?(?:novels?|stories|books|comics|fiction|online)$/i, ''));
+  const isSite = (s: string) => names.has(squash(s)) || names.has(kind(s)) || names.has(squash(s.replace(/^the\s+/i, '')));
   let parts = title.split(SEPARATOR);
   while (parts.length > 1 && isSite(parts[0])) parts = parts.slice(1);
   while (parts.length > 1 && isSite(parts[parts.length - 1])) parts = parts.slice(0, -1);
@@ -120,11 +123,27 @@ function runOnTitle(title: string): { story: string; chapter: string } | undefin
   return m ? { story: m[1].replace(/[\s,;:–—-]+$/, ''), chapter: m[2].trim() } : undefined;
 }
 
+/** A part of a title that names a chapter, in the ways of other languages too: "第1話　硝子の庭", "12화", "Глава 3". */
+const namesChapter = (p: string) =>
+  isChapterHeading(p, true) || /^第\s*[\d０-９〇一二三四五六七八九十百千]+\s*[章话話回節节]/.test(p.trim()) || /^\d{1,5}\s*(?:화|회)(?:\s|$)/.test(p.trim()) || /^(?:глава|capítulo|chapitre|kapitel|bölüm|chương)\s*\d{1,5}\b/i.test(p.trim());
+
+/** Ways platforms write a title that no separator tells apart. */
+function platformTitle(title: string): { story: string; chapter: string } | undefined {
+  // "Free Chapter 12 of The Glass Orchard Online".
+  const of = title.match(/^(?:read\s+)?(?:free\s+)?(chapter\s+\d{1,5})\s+of\s+(\D.+?)(?:\s+online)?$/i);
+  if (of) return { story: of[2].trim(), chapter: of[1] };
+  // "Книга Стеклянный сад, Глава 1, Писатель читать онлайн", "Glass, Chapter 1, A. Writer".
+  const commas = title.match(/^(?:книга\s+)?(\S.*?),\s*((?:глава|chapter)\s+\d{1,5}[^,]*),\s*\S.*$/i);
+  return commas ? { story: commas[1].trim(), chapter: commas[2].trim() } : undefined;
+}
+
 /** "Story - Chapter 3" → story "Story", chapter "Chapter 3" (either way round); else just the story. */
 export function splitTitle(title: string): { story: string; chapter?: string } {
+  const known = platformTitle(title.trim());
+  if (known) return known;
   const parts = title.split(SEPARATOR);
   if (parts.length < 2) return runOnTitle(title) ?? { story: title.trim() };
-  const at = parts.findIndex((p) => isChapterHeading(p, true));
+  const at = parts.findIndex(namesChapter);
   if (at < 0) return runOnTitle(title) ?? { story: title.trim() };
   // The chapter part runs to the end when it's last ("Story - Chapter 3: The Fall" keeps its subtitle).
   const m = [...title.matchAll(new RegExp(SEPARATOR.source, 'g'))];
@@ -134,9 +153,12 @@ export function splitTitle(title: string): { story: string; chapter?: string } {
     // "Chapter I: Down | Alice | Lewis Carroll | Lit2Go": between bars, the story comes first, then who wrote it and where.
     const bars = title.split(/\s+\|\s+/);
     if (bars.length > 2 && bars[0].trim() === parts[0].trim()) return { story: bars[1].trim(), chapter: parts[0].trim() };
-    return { story: title.slice(cut(1)).trim(), chapter: parts[0].trim() };
+    // "（作家）" after the story's name is who wrote it.
+    return { story: title.slice(cut(1)).trim().replace(/(\S)（[^（）]+）$/, '$1'), chapter: parts[0].trim() };
   }
-  return { story: title.slice(0, m[at - 1].index).trim(), chapter: title.slice(cut(at)).trim() };
+  // "Read Glass Orchard :: Chapter 1": what one does there.
+  const story = title.slice(0, m[at - 1].index).trim();
+  return { story: m[at - 1][0].includes('::') ? story.replace(/^read\s+/i, '') : story, chapter: title.slice(cut(at)).trim() };
 }
 
 /** <meta property="og:site_name"> as the capture kept it. */
@@ -216,6 +238,15 @@ function chapterNameOf(lead: string | undefined, title: string | undefined): str
   return b != null && (a == null || a === b) && squash(title).endsWith(squash(lead.replace(/^chapter \d+:\s*/i, ''))) ? title : lead;
 }
 
+/** The page's first heading that names a numbered chapter. */
+function firstNumbered(html: string): string | undefined {
+  for (const m of html.matchAll(/<h([1-3])\b[^>]*>([\s\S]{1,400}?)<\/h\1>/gi)) {
+    const text = decodeEntities(m[2].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+    if (text.length <= 120 && clipChapterNumber(text) != null) return text;
+  }
+  return undefined;
+}
+
 /** Words of the text itself, headings aside; for scripts without spaces too. */
 const textWords = (book: ImportedBook) =>
   book.chapters.reduce((n, c) => {
@@ -241,12 +272,24 @@ export async function parseClip(html: string, pageUrl: string, opts: ClipOptions
   const host = hostOf(pageUrl);
   const images = new ImageTable(() => undefined);
   const shown = (opts.title?.replace(/\s+/g, ' ').trim() || pageTitle(html)) ?? '';
-  const counted = withoutPageCount(stripSiteName(shown, host, metaSiteName(html)));
-  const siteName = metaSiteName(html);
+  // Some sites put the page's title there again ("Read Glass Orchard :: Chapter 1"): that's no name of theirs.
+  const said = metaSiteName(html);
+  const siteName = said?.split(SEPARATOR).some(namesChapter) ? undefined : said;
+  const counted = withoutPageCount(stripSiteName(shown, host, siteName));
   let shownParts = splitTitle(counted.title);
   // "Arrival 1.2 | Glass", "1.00 - The Glass Inn": a serial's own site, whose name is the story's. Not "Iron Harbour | Example Reads".
   if (!shownParts.chapter && siteName && counted.title !== shown && (/(?:^|\s)\d+(?:\.\d+)*$/.test(counted.title) || isChapterHeading(counted.title, true))) {
     shownParts = { story: siteName, chapter: counted.title };
+  }
+  // Readers that change the chapter in place may leave the page's title behind: its heading knows better, when it's the
+  // chapter after the last one saved or the one the address names.
+  const titled = clipChapterNumber(shownParts.chapter);
+  const heading1 = titled != null && opts.saved && !opts.part ? firstNumbered(html) : undefined;
+  const shownNumber = clipChapterNumber(heading1);
+  if (heading1 && shownNumber !== titled) {
+    const last = clipChapterNumber((await opts.saved!(0))?.title);
+    const inUrl = (n: number) => new RegExp(`(?:^|\\D)0*${n}(?:\\D|$)`).test(cleanClipUrl(pageUrl).replace(/^https?:\/\/[^/]*/, ''));
+    if (last != null && titled !== last + 1 && (shownNumber === last + 1 || inUrl(shownNumber!))) shownParts = { ...shownParts, chapter: heading1 };
   }
   html = (await numberHeadings(html, shownParts.chapter, clipChapterNumber, stepper.pause)) ?? html;
   const had = opts.saved ? await leaveOutSaved(html, opts.saved, stepper.pause) : undefined;

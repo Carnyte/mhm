@@ -33,6 +33,18 @@ function patch(copy) {
 const say = (s) => console.log(`${new Date().toTimeString().slice(0, 8)} ${s}`);
 const run = (cmd, args, o = {}) => execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 28, ...o });
 const simctl = (...args) => run('xcrun', ['simctl', ...args]);
+/** Opens an app in the simulator; one that has just started, or slept with the Mac, may need a second try. */
+async function open(udid, id) {
+  for (let n = 1; ; n++) {
+    try {
+      return simctl('launch', udid, id);
+    } catch (e) {
+      if (n === 5) throw e;
+      say('  the simulator didn’t open the app; again in 10 s');
+      await sleep(10_000);
+    }
+  }
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function options(argv) {
@@ -91,7 +103,7 @@ async function main() {
   };
   // Ctrl+C cleans up too.
   process.on('SIGINT', () => (clean(), process.exit(130)));
-  spawn('caffeinate', ['-i', '-w', String(process.pid)], { stdio: 'ignore' });
+  spawn('caffeinate', ['-i', '-s', '-m', '-w', String(process.pid)], { stdio: 'ignore' });
   let bad = false;
   try {
     const app = join(copy, 'build-clip', 'Build', 'Products', 'Release-iphonesimulator', 'FicShelf.app');
@@ -131,7 +143,7 @@ async function main() {
       mkdirSync(docs, { recursive: true });
       writeFileSync(join(docs, 'realclip.json'), JSON.stringify({ url, fresh: o.fresh, later: o.later, away: o.away, visible: o.visible }));
       say(`Clipping ${url}`);
-      simctl('launch', udid, id);
+      await open(udid, id);
       const file = join(docs, 'realclip', 'result.json');
       const until = Date.now() + (o.fresh + o.later + o.away + o.visible) * 80_000 + 300_000;
       let had = -1;
@@ -152,12 +164,12 @@ async function main() {
         if (away.ask === 'leave' && !out) {
           out = Date.now();
           say('  another app in front');
-          simctl('launch', udid, 'com.apple.Preferences');
+          await open(udid, 'com.apple.Preferences');
         }
         if (out > 0 && (away.ask === 'back' || Date.now() - out > 60_000 + o.away * 60_000)) {
           out = -1;
           say('  FicShelf in front again');
-          simctl('launch', udid, id);
+          await open(udid, id);
         }
         if (r.chapters.length !== had) say(`  ${(had = r.chapters.length)} chapters checked in`);
         if (r.state === 'done') break;
