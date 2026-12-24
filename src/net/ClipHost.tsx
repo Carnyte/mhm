@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { toast } from '../components/Sheet';
 import { clipEngine, clipJobsStore, clipRunStore, type ClipHostApi, type ClipJob } from '../features/clipJobs';
+import type { HttpError } from '../features/autoClip';
 import { doubtSummary } from '../features/clipCheck';
 import { appendClip, clipDoubts, commitClip, extendClip, findClippedPage, savedChapters } from '../features/clips';
 import { useStore } from '../state/store';
@@ -47,7 +48,7 @@ export function ClipHost() {
   const run = useStore(clipRunStore, (s) => s);
   const job = useStore(clipJobsStore, (jobs) => jobs.find((j) => j.id === run.id));
   const [page, setPage] = useState<{ key: number; uri: string } | null>(null);
-  const here = useRef({ url: '', loading: true });
+  const here = useRef<{ url: string; loading: boolean; error?: HttpError }>({ url: '', loading: true });
   const waiters = useRef(new Map<string, Waiter>());
   const loaded = useRef<(() => void) | null>(null);
 
@@ -170,12 +171,13 @@ export function ClipHost() {
         allowsInlineMediaPlayback={false}
         mediaPlaybackRequiresUserAction
         incognito={false}
-        onLoadStart={() => (here.current = { ...here.current, loading: true })}
+        onLoadStart={() => (here.current = { ...here.current, loading: true, error: undefined })}
+        onHttpError={(e) => (here.current = { ...here.current, error: { url: e.nativeEvent.url, code: e.nativeEvent.statusCode } })}
         onLoadEnd={() => {
           here.current = { ...here.current, loading: false };
           loaded.current?.();
         }}
-        onNavigationStateChange={(s) => (here.current = { url: s.url, loading: !!s.loading })}
+        onNavigationStateChange={(s) => (here.current = { ...here.current, url: s.url, loading: !!s.loading })}
         onMessage={onMessage}
         // Only pages, in place: nothing opens other apps or FicShelf's own screens from here.
         onShouldStartLoadWithRequest={(req) => decideNavigation(req.url, 'open', { isTopFrame: (req as { isTopFrame?: boolean }).isTopFrame, navigationType: req.navigationType }).action === 'allow'}

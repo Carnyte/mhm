@@ -87,7 +87,7 @@ export const LOCK_PATTERN =
 
 /** A text block that says the chapter is locked in so many words (story prose rarely does). */
 export const LOCKED_TEXT_PATTERN =
-  '(?:unlock|purchase|buy) (?:this|the|next)? ?(?:chapter|episode|part)|(?:chapter|episode) (?:is )?locked|(?:log|sign) ?in to (?:read|continue|view|unlock)|subscribe to (?:read|continue)|이용권|구매하|결제하|로그인 후|購入して|解锁本章|购买本章|購買本章' +
+  '(?:unlock|purchase|buy) (?:this|the|next)? ?(?:chapter|episode|part)|(?:chapter|episode) (?:is )?locked|(?:log|sign) ?in to (?:read|continue|view|unlock)|subscribe to (?:read|continue)|이용권|구매하|결제하|로그인 후|(?:support|join) (?:us|me) on patreon to (?:access|read|unlock|see)|patreon[- ](?:exclusive|only) (?:chapter|episode|content)|購入して|解锁本章|购买本章|購買本章' +
   // A teaser's end: always about this chapter, since a story has rooms "for members only" too.
   '|(?:rest|remainder) of this (?:chapter|episode)\\b[^.!?]{0,60}\\b(?:members?|subscribers?|patrons?|premium|vip|log(?:ged)? ?in|sign(?:ed)? ?in|app)\\b' +
   '|\\bthis (?:chapter|episode) is (?:only |exclusively )?(?:available |reserved |exclusive )?(?:only )?(?:for|to|in) (?:our |the )?(?:members?|subscribers?|patrons?|premium|vip|app)\\b' +
@@ -267,6 +267,25 @@ export function nextScript(nonce: string, action: NextAction): string {
     for (i = 0; i < boxes.length; i++) if (!hidden(boxes[i]) && !/invisible/i.test(boxes[i].getAttribute('data-size') || '')) return true;
     return false;
   }
+  // Some sites put their whole reader in an <aside>: with no story text anywhere else, one counts as the page.
+  var bare = null;
+  function aSidebar(el) {
+    var c = el.closest(CHROME);
+    if (!c || c.tagName !== 'ASIDE') return !!c;
+    if (c.parentElement && c.parentElement.closest(CHROME)) return true;
+    if (bare === null) {
+      var ps = document.getElementsByTagName('p'), parents = [], sums = [];
+      bare = true;
+      for (var i = 0; i < ps.length && bare; i++) {
+        var box = ps[i].parentElement;
+        if (box.closest(CHROME) || inside(box, COMMENTS) || hidden(ps[i])) continue;
+        var k = parents.lastIndexOf(box);
+        if (k < 0) { k = parents.push(box) - 1; sums.push(0); }
+        if ((sums[k] += (ps[i].textContent || '').length) > 400) bare = false;
+      }
+    }
+    return !bare;
+  }
   function lockSignals() {
     var out = [];
     var els = document.querySelectorAll('a,button,[role=button],input[type=submit],input[type=button],p,div,span,section,strong,b,h2,h3,h4');
@@ -281,7 +300,7 @@ export function nextScript(nonce: string, action: NextAction): string {
       if (!m) continue;
       // "<p><a>Subscribe</a> to read the rest of this chapter</p>" is one notice, not a box of controls.
       if (!control && (el.children.length > 3 || (!(el.tagName === 'P' && /(?:this|the|full) (?:chapter|episode)/i.test(t) && !/comment|review/i.test(t)) && el.querySelector('a,button,[role=button],input')))) continue;
-      if (el.closest(CHROME) || inside(el, COMMENTS) || (control && inList(el)) || hidden(el)) continue;
+      if (aSidebar(el) || inside(el, COMMENTS) || (control && inList(el)) || hidden(el)) continue;
       out.push(control ? clip(t, 40) : 'notice: ' + m[0].toLowerCase());
     }
     return out;

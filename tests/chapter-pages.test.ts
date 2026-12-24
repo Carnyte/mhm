@@ -139,7 +139,7 @@ describe('a run over chapters in pages', () => {
           const { n, p } = PAGES[at];
           const last = chapters[chapters.length - 1];
           const have = last?.url === url((n - 1) * 3) && last.pages.includes(p);
-          const book: ImportedBook = { kind: 'html', title: 'Tale', authors: [], words: 9, images: [], warnings: [], chapters: [{ title: `Chapter ${n}`, html: `<p>${n}.${p}</p>`, words: 9 }], ...(p > 1 ? { nextPage: true } : {}), ...(have ? { already: { chapters: [`Chapter ${n}`], words: 9, all: true } } : {}) };
+          const book: ImportedBook = { kind: 'html', title: 'Tale', authors: [], words: 90, images: [], warnings: [], chapters: [{ title: `Chapter ${n}`, html: `<p>${n}.${p}</p>`, words: 90 }], ...(p > 1 ? { nextPage: true } : {}), ...(have ? { already: { chapters: [`Chapter ${n}`], words: 90, all: true } } : {}) };
           return { book, url: url(at) };
         },
       },

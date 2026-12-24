@@ -68,7 +68,7 @@ function fakeHost(sites: FakePage[][]) {
         if (!at || at.empty) throw new ImportError('empty', 'empty');
         const [name, chapter] = at.title.split(' - ');
         const html = `<p>${at.url} ${LOREM}</p>`;
-        const book: ImportedBook = { kind: 'html', generator: 'clip', title: name, authors: [], words: 25, chapters: [{ title: chapter, html, words: 25 }], images: [], warnings: [] };
+        const book: ImportedBook = { kind: 'html', generator: 'clip', title: name, authors: [], words: 80, chapters: [{ title: chapter, html, words: 80 }], images: [], warnings: [] };
         return { book, url };
       },
     },

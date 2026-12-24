@@ -45,7 +45,7 @@ const ENOUGH = 4;
 /** Words of an earlier chapter found again: a recap is shorter. */
 const REPEAT_WORDS = 150;
 /** Titles of chapters that are short, or stop, as the writer meant. */
-const ASIDE = /\b(?:note|notice|announcement|hiatus|update|interlude|intermission|prologue|epilogue|afterword|foreword|preface|extra|bonus|side story|teaser|preview|glossary|characters?|illustrations?|q ?& ?a|poll|schedule)\b|공지|후기|외전|公告|番外|お知らせ/i;
+const ASIDE = /\b(?:note|notice|announcement|hiatus|update|interlude|intermission|prologue|epilogue|afterword|foreword|preface|extra|bonus|side story|teaser|preview|glossary|characters?|(?:book|volume|part) [\divxlc]+\b(?!.*chapter)|illustrations?|q ?& ?a|poll|schedule)\b|공지|후기|외전|公告|番外|お知らせ/i;
 
 const squash = (s: string) => s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 

@@ -29,7 +29,7 @@ import { ClipSheet, type ClipResult, type ClipSheetMode } from '../components/Cl
 import { pickOption, showActions, toast } from '../components/Sheet';
 import { Button, haptic, IconButton, T } from '../components/ui';
 import { openLinkHit } from '../features/actions';
-import { AutoClip, MESSAGES, waitForNextChapter, type AutoClipStatus, type Captured, type ReadOn } from '../features/autoClip';
+import { AutoClip, errorOf, MESSAGES, waitForNextChapter, type AutoClipStatus, type Captured, type HttpError, type ReadOn } from '../features/autoClip';
 import { MAX_CLIP_RUN, runSizeOptions } from '../features/clipPace';
 import { clipEngine, clipJobsStore } from '../features/clipJobs';
 import { clipReport } from '../features/clipReport';
@@ -108,7 +108,7 @@ export default function WebScreen() {
   const [loading, setLoading] = useState(true);
   const [nav, setNav] = useState({ canGoBack: false, canGoForward: false, url: start.uri, title: title ?? '' });
   // Where the page is right now, for code that runs between renders (the runner).
-  const here = useRef({ url: start.uri, loading: true });
+  const here = useRef<{ url: string; loading: boolean; error?: HttpError }>({ url: start.uri, loading: true });
   // Bumped to rebuild the page where the user was, after iOS killed its web process.
   const [page, setPage] = useState(() => ({ key: 0, uri: start.uri }));
   const [capturing, setCapturing] = useState(false);
@@ -302,6 +302,9 @@ export default function WebScreen() {
       let andNext = false;
       try {
         const got = await capture();
+        // The preview then shows it first: an error page is rarely a chapter.
+        const code = errorOf(here.current);
+        if (code) got.book.warnings.unshift(`The site answered this page with an error (${code}). Check that it’s the chapter.`);
         const { already } = got.book;
         // Nothing but saved chapters: adding them again helps nobody (a page clipped before says so in the preview).
         if (already?.all && !findClippedPage(got.url)) {
@@ -309,7 +312,7 @@ export default function WebScreen() {
           return;
         }
         // The next page of the chapter saved last: its text belongs there, there's nothing to choose.
-        const on = got.book.nextPage && !already?.all ? defaultClipTarget(got.url, clipFor) : undefined;
+        const on = got.book.nextPage && !already?.all && !code ? defaultClipTarget(got.url, clipFor) : undefined;
         if (on) {
           await extendClip(on.key, got.book, got.url);
           const [warning] = got.book.warnings;
@@ -579,11 +582,14 @@ export default function WebScreen() {
         onContentProcessDidTerminate={() => setPage((p) => ({ key: p.key + 1, uri: nav.url || p.uri }))}
         onLoadStart={() => {
           setLoading(true);
-          here.current = { ...here.current, loading: true };
+          here.current = { ...here.current, loading: true, error: undefined };
+        }}
+        onHttpError={(e) => {
+          here.current = { ...here.current, error: { url: e.nativeEvent.url, code: e.nativeEvent.statusCode } };
         }}
         onLoadEnd={onLoadEnd}
         onNavigationStateChange={(s) => {
-          here.current = { url: s.url, loading: !!s.loading };
+          here.current = { ...here.current, url: s.url, loading: !!s.loading };
           setNav({ canGoBack: s.canGoBack, canGoForward: s.canGoForward, url: s.url, title: (mode === 'ffn' ? s.title?.replace(/\s*\|\s*FanFiction\s*$/, '') : s.title) ?? '' });
           if (!s.loading) afterNavigation(s.url);
         }}

@@ -117,7 +117,7 @@ export function stripSiteName(title: string, host: string, siteName?: string): s
 /** "Story Chapter 3 - The Name" (nothing between the story and the chapter: WebNovel) → the two. */
 function runOnTitle(title: string): { story: string; chapter: string } | undefined {
   const m = title.trim().match(/^(\S.*?)\s+((?:chapter|episode)\s+\d{1,5}(?:\s*$|\s*[-–—:|.]\s*\S.*$))/i);
-  return m ? { story: m[1], chapter: m[2].trim() } : undefined;
+  return m ? { story: m[1].replace(/[\s,;:–—-]+$/, ''), chapter: m[2].trim() } : undefined;
 }
 
 /** "Story - Chapter 3" → story "Story", chapter "Chapter 3" (either way round); else just the story. */
@@ -131,6 +131,9 @@ export function splitTitle(title: string): { story: string; chapter?: string } {
   const cut = (i: number) => (i === 0 ? 0 : m[i - 1].index! + m[i - 1][0].length);
   if (at === 0) {
     // "Chapter 3 - Story": the chapter is the first part, the story the rest.
+    // "Chapter I: Down | Alice | Lewis Carroll | Lit2Go": between bars, the story comes first, then who wrote it and where.
+    const bars = title.split(/\s+\|\s+/);
+    if (bars.length > 2 && bars[0].trim() === parts[0].trim()) return { story: bars[1].trim(), chapter: parts[0].trim() };
     return { story: title.slice(cut(1)).trim(), chapter: parts[0].trim() };
   }
   return { story: title.slice(0, m[at - 1].index).trim(), chapter: title.slice(cut(at)).trim() };
@@ -149,7 +152,7 @@ function pageTitle(html: string): string | undefined {
   return t ? decodeEntities(t).replace(/\s+/g, ' ').trim() || undefined : undefined;
 }
 
-const TURN = new Set([...NEXT_WORDS, 'prev', 'previous', 'previous chapter', 'previous episode', 'previous part', 'previous page', 'prev chapter', '‹', '«', '←', '<', '<<', '이전', '이전화', '이전 화', '前へ', '前の話', '上一章', '上一页', '上一頁']);
+const TURN = new Set([...NEXT_WORDS, 'prev', 'previous', 'previous chapter', 'last chapter', 'previous episode', 'previous part', 'previous page', 'prev chapter', '‹', '«', '←', '<', '<<', '이전', '이전화', '이전 화', '前へ', '前の話', '上一章', '上一页', '上一頁']);
 /** "Next chapter: The Fall". */
 const TURN_TO = /^(?:next|prev(?:ious)?) (?:chapter|episode|part)\s*[:：–—-]\s*\S/;
 
@@ -232,7 +235,12 @@ export async function parseClip(html: string, pageUrl: string, opts: ClipOptions
   const images = new ImageTable(() => undefined);
   const shown = (opts.title?.replace(/\s+/g, ' ').trim() || pageTitle(html)) ?? '';
   const counted = withoutPageCount(stripSiteName(shown, host, metaSiteName(html)));
-  const shownParts = splitTitle(counted.title);
+  const siteName = metaSiteName(html);
+  let shownParts = splitTitle(counted.title);
+  // "Arrival 1.2 | Glass", "1.00 - The Glass Inn": a serial's own site, whose name is the story's. Not "Iron Harbour | Example Reads".
+  if (!shownParts.chapter && siteName && counted.title !== shown && (/(?:^|\s)\d+(?:\.\d+)*$/.test(counted.title) || isChapterHeading(counted.title, true))) {
+    shownParts = { story: siteName, chapter: counted.title };
+  }
   html = (await numberHeadings(html, shownParts.chapter, clipChapterNumber, stepper.pause)) ?? html;
   const had = opts.saved ? await leaveOutSaved(html, opts.saved, stepper.pause) : undefined;
   const fresh = had && !had.nothingNew ? had : undefined;
@@ -288,6 +296,7 @@ export async function parseClip(html: string, pageUrl: string, opts: ClipOptions
     ...(starts ? {} : { continues: true }),
     ...(nextPage ? { nextPage } : {}),
     ...(opts.blank ? { blank: opts.blank } : {}),
+    ...(siteName ? { site: siteName } : {}),
     ...(had ? { already: { chapters: had.chapters.map((c) => c.title), words: had.words, ...(had.nothingNew ? { all: true } : {}) } } : {}),
     ...(url ? { sourceUrl: url } : {}),
   };
@@ -299,6 +308,13 @@ export function asOneChapter(book: ImportedBook, title = book.chapters[0]?.title
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const html = book.chapters.map((c) => `<h3>${esc(c.title)}</h3>\n${c.html}`).join('\n');
   return { ...book, chapters: [{ title, html, words: book.words }] };
+}
+
+/** The same beside a story called `known`: '' also when the page only repeats its chapter's name on the story's own site. */
+export function storyNamed(book: Pick<ImportedBook, 'title' | 'chapters' | 'site'>, known: string): string {
+  const name = clipStoryTitle(book);
+  // The title is the chapter's own name again: it says nothing about the story, which has this site to itself.
+  return name && squash(name) === squash(book.chapters[0]?.title ?? '') && !!book.site && squash(book.site) === squash(known) ? '' : name;
 }
 
 /**

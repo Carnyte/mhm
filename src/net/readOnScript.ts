@@ -102,7 +102,9 @@ export function readOnScript(nonce: string, timing: ReadOnTiming = {}): string {
     return false;
   }
   function notStory(el) {
-    if (el.closest(CHROME)) return true;
+    // A reader that sits in an <aside> itself (some sites do): what's in there with the story is no sidebar.
+    var c = el.closest(CHROME);
+    if (c && !(c.tagName === 'ASIDE' && main && c.contains(main.el))) return true;
     for (var e = el; e && e !== document.body; e = e.parentElement) if (COMMENTS.test(names(e))) return true;
     return false;
   }

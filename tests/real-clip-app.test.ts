@@ -37,7 +37,7 @@ const mockSite = {
   },
   readOn: async () => ({ ...probe(), grown: false, same: true, from: { url: url() } }),
   capture: async () => {
-    const book: ImportedBook = { kind: 'html', generator: 'clip', title: 'Tale', authors: [], words: 22, chapters: [{ title: `Chapter ${n}`, html: `<p>${line()}</p>`, words: 22 }], images: [], warnings: [] };
+    const book: ImportedBook = { kind: 'html', generator: 'clip', title: 'Tale', authors: [], words: 80, chapters: [{ title: `Chapter ${n}`, html: `<p>${line()}</p>`, words: 80 }], images: [], warnings: [] };
     return { book, url: url() };
   },
 };

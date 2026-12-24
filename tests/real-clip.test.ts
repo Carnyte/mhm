@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compareRun, paragraphs, verdict } from '../scripts/real-clip/compare';
+import { robotsAllow } from '../scripts/real-clip/robots';
 import { outline, type Block, type Box, type PageText } from '../scripts/real-clip/pageText';
 
 const LOREM = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor';
@@ -61,4 +62,19 @@ it('outlines a page without its words', () => {
 it('finds every spot it patches in the app', () => {
   const spots = JSON.parse(readFileSync(join(__dirname, '../scripts/real-clip/patch.json'), 'utf8')) as { file: string; from: string }[];
   for (const { file, from } of spots) expect([file, from, readFileSync(join(__dirname, '..', file), 'utf8').split(from).length - 1]).toEqual([file, from, 1]);
+});
+
+it('asks a site’s robots.txt, its rules for Claude too', () => {
+  const at = 'https://x.example/fiction/5/chapter/7?page=2';
+  const ok = (text: string) => robotsAllow(text, at).ok;
+  expect(ok('')).toBe(true);
+  expect(ok('User-agent: *\nDisallow: /account/\n')).toBe(true);
+  expect(ok('User-agent: *\nDisallow: /\n')).toBe(false);
+  expect(ok('User-agent: *\nDisallow: /\nAllow: /fiction/\n')).toBe(true);
+  expect(ok('User-agent: *\nDisallow:\n')).toBe(true);
+  expect(ok('User-agent: GPTBot\nDisallow: /\n')).toBe(true);
+  // Several names on one group, a wildcard in the path, a comment in between.
+  expect(ok('User-agent: *\nDisallow: /account/\n\nUser-agent: GPTBot\n# and\nUser-agent: Claude-User\nDisallow: /fiction/*/chapter/\n')).toBe(false);
+  expect(ok('User-agent: ClaudeBot\nDisallow: /fiction/*/read$\n')).toBe(true);
+  expect(robotsAllow('Crawl-delay: 10\nUser-agent: *\nDisallow: /wp-admin/', at).delay).toBe(10);
 });

@@ -11,7 +11,7 @@ import { playerStore } from '../audio/state';
 import { chapterStore, kv } from '../db/kv';
 import { invalidate } from '../hooks/useQuery';
 import { aboutWords, wordsOfHtml } from '../import/build';
-import { cleanClipUrl, clipChapterNumber, clipStoryTitle, sameClipStory } from '../import/clip';
+import { cleanClipUrl, clipChapterNumber, clipStoryTitle, sameClipStory, storyNamed } from '../import/clip';
 import type { SavedLookup } from '../import/savedText';
 import type { ImportedBook } from '../import/types';
 import { hostOf } from '../net/httpCore';
@@ -226,7 +226,7 @@ export function clipOddity(book: ImportedBook, url: string, story: ClippedStory)
   if (dup) return `You clipped this page already (chapter ${dup.chapter} of “${dup.story.title}”).`;
   if (book.warnings.length) return book.warnings[0];
   if (book.chapters.length > 1) return `This page shows ${book.chapters.length} chapters.`;
-  if (!sameClipStory(story.local.clip.storyTitle ?? '', clipStoryTitle(book))) return 'This looks like a different story.';
+  if (!sameClipStory(story.local.clip.storyTitle ?? '', storyNamed(book, story.local.clip.storyTitle ?? ''))) return 'This looks like a different story.';
   const [last, now] = [clipChapterNumber(story.chapterTitles?.[story.chapters - 1]), clipChapterNumber(book.chapters[0]?.title)];
   if (last != null && now != null && now > last + 1) return `This is chapter ${now}, and the last one saved is ${last}.`;
   return undefined;

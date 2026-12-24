@@ -16,9 +16,9 @@
 // Steps per chapter: capture → checks → save → wait the pace → press Next → wait for the next
 // chapter (a new address, or new text on readers that swap it in place) → capture …
 
-import { clipChapterNumber, clipStoryTitle, cleanClipUrl, sameClipStory, type ClipPart } from '../import/clip';
+import { clipChapterNumber, clipStoryTitle, cleanClipUrl, sameClipStory, storyNamed, type ClipPart } from '../import/clip';
 import { pageNumber } from '../import/chapterPages';
-import type { SavedLookup } from '../import/savedText';
+import { MIN_STORY_WORDS, type SavedLookup } from '../import/savedText';
 import type { ImportedBook } from '../import/types';
 import { hostOf } from '../net/httpCore';
 import { CLIP_PACES, MAX_BACKGROUND_RUN, MAX_CLIP_RUN, type ClipPace } from './clipPace';
@@ -39,7 +39,7 @@ export const MESSAGES = {
   locked: 'This chapter looks locked or needs you to log in. Unlock or log in yourself, then tap Continue.',
   bot: 'The site wants to check you’re human. Do it on the page, then tap Continue.',
   moved: 'The page moved to another site. Go back to the story, then tap Continue.',
-  empty: 'Two pages in a row showed no story text.',
+  empty: 'This page shows no story text, or next to none. If that’s right, tap Continue; else look at what it says.',
   notLoaded: 'The next chapter didn’t load.',
   different: 'This looks like a different story.',
   gap: 'The page went on with a later chapter, so one may be missing. Scroll back to the chapter after the last one saved, or tap Continue to clip this one.',
@@ -80,10 +80,32 @@ export interface ReadOn extends PageProbe {
   from: { url: string; title?: string };
 }
 
+/** The site answered a page with an error (404, 429, 503) and that's what is on screen. */
+export interface HttpError {
+  url: string;
+  code: number;
+}
+
+/** What to tell the user about a page the site answered with an error. */
+export function siteError(code: number): string {
+  const what =
+    code === 429
+      ? 'The site says there were too many requests. Give it a while'
+      : code === 404 || code === 410
+        ? `The site says this page doesn’t exist (error ${code}). Go to the right page`
+        : code >= 500
+          ? `The site has a problem of its own (error ${code}). Try again later`
+          : `The site refused this page (error ${code}). Look at what it says`;
+  return `${what}, then tap Continue.`;
+}
+
+/** The error the page on screen is, if it's one (`error` may be of a page left since). */
+export const errorOf = (st: { url: string; error?: HttpError }) => (st.error && st.error.code >= 400 && cleanClipUrl(st.error.url) === cleanClipUrl(st.url) ? st.error.code : undefined);
+
 /** The browser, as the runner uses it. Each call may throw (time-out, an unreadable page). */
 export interface AutoClipPage {
   /** Where the browser is and whether it's loading (onNavigationStateChange / onLoadEnd). */
-  state(): { url: string; loading: boolean };
+  state(): { url: string; loading: boolean; error?: HttpError };
   probe(): Promise<PageProbe>;
   press(): Promise<PageProbe>;
   /** The capture script + parseClip; throws an ImportError with code 'empty' for a page without text. */
@@ -175,7 +197,7 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 class Stop extends Error {}
 
 type Step = 'start' | 'capture' | 'press';
-type Rule = 'blank' | 'locked' | 'duplicate' | 'different' | 'bot' | 'gap';
+type Rule = 'error' | 'blank' | 'locked' | 'duplicate' | 'different' | 'bot' | 'gap';
 
 /** Pieces one chapter may load in before it's taken for something else (an endless feed). */
 const MAX_PIECES = 60;
@@ -237,6 +259,8 @@ export class AutoClip {
   private unread = false;
   /** The page read last has the chapter's next page after it: a run at its number goes on to the chapter's end. */
   private morePages = false;
+  /** A page looked at twice because it had next to no text. */
+  private thin = '';
   /** Captures in a row that held nothing but saved chapters. */
   private repeats = 0;
 
@@ -458,7 +482,10 @@ export class AutoClip {
     }
     await this.checkpoint();
     const here = cleanClipUrl(page.state().url);
-    if (probe.bot && this.waived.get('bot') !== here) return this.block(MESSAGES.bot, { rule: 'bot', url: here });
+    const code = errorOf(page.state());
+    if ((probe.bot || (code && probe.botWidget)) && this.waived.get('bot') !== here) return this.block(MESSAGES.bot, { rule: 'bot', url: here });
+    // An error page has words too: it's no chapter.
+    if (code && this.waived.get('bot') !== here && this.waived.get('error') !== here) return this.block(siteError(code), { rule: 'error', url: here });
     let got: Captured;
     try {
       got = await page.capture(
@@ -502,6 +529,16 @@ export class AutoClip {
     if (more && !book.already?.all && !(await this.addedStep(book, url, added?.same ?? true))) return;
     if (this.stopped) throw new Stop();
 
+    // Notices, pop-ups and menus have a few words too: is that all the page has, or is the chapter (or its lock) still to come?
+    if (book.words < MIN_STORY_WORDS && !more && !book.nextPage && this.waived.get('blank') !== url) {
+      if (this.thin !== url) {
+        this.thin = url;
+        await this.wait(3000);
+        return;
+      }
+      return this.block(MESSAGES.empty, { rule: 'blank', url });
+    }
+
     // Still the chapter saved last: the next one hasn't replaced it yet.
     if (this.prevPrint && textPrint(book) === this.prevPrint) {
       if (this.before && this.deps.now() < this.deadline) {
@@ -535,7 +572,7 @@ export class AutoClip {
       if (dup) return this.end(`You clipped this page already (chapter ${dup.chapter} of “${dup.title}”).`, { rule: 'duplicate', url });
     }
 
-    const name = clipStoryTitle(book);
+    const name = storyNamed(book, this.runStory);
     if (this.runStory && name && !sameClipStory(this.runStory, name) && this.waived.get('different') !== url) {
       const n = clipChapterNumber(book.chapters[0]?.title);
       if (!(this.prevNumber != null && n === this.prevNumber + 1)) return this.end(MESSAGES.different, { rule: 'different', url });

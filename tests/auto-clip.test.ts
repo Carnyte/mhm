@@ -5,7 +5,7 @@
 // leaving the screen pause it; Stop ends it; a new story's first chapter and a page with several
 // chapters wait for the preview; readers that keep one address for every chapter work.
 
-import { AutoClip, dwellMs, type ReadOn, MESSAGES, MIN_DWELL_MS, NEXT_WAIT_MS, summary, type AutoClipDeps, type AutoClipStatus, type AutoClipTarget, type Captured, type PageProbe } from '../src/features/autoClip';
+import { AutoClip, dwellMs, errorOf, siteError, type ReadOn, MESSAGES, MIN_DWELL_MS, NEXT_WAIT_MS, summary, type AutoClipDeps, type AutoClipStatus, type AutoClipTarget, type Captured, type PageProbe } from '../src/features/autoClip';
 import { CLIP_PACES } from '../src/features/clipPace';
 import { ImportError, type ImportedBook } from '../src/import/types';
 import type { StoryKey } from '../src/sources/keys';
@@ -32,8 +32,8 @@ const KEY = 'local:abc' as StoryKey;
 function book(ch: FakeChapter): ImportedBook {
   const n = ch.chapters ?? 1;
   const [story, chapter] = ch.title.split(' - ');
-  const chapters = Array.from({ length: n }, (_, i) => ({ title: n > 1 ? `${chapter} part ${i + 1}` : chapter, html: `<p>${ch.text ?? ch.url} lorem ipsum ${i}</p>`, words: 40 }));
-  return { kind: 'html', generator: 'clip', title: story, authors: [], words: 40 * n, chapters, images: [], warnings: [] };
+  const chapters = Array.from({ length: n }, (_, i) => ({ title: n > 1 ? `${chapter} part ${i + 1}` : chapter, html: `<p>${ch.text ?? ch.url} lorem ipsum ${i}</p>`, words: 80 }));
+  return { kind: 'html', generator: 'clip', title: story, authors: [], words: 80 * n, chapters, images: [], warnings: [] };
 }
 
 function site(pages: FakeChapter[], opts: { start?: number; key?: StoryKey | null; lastUrl?: string; count?: number; storyTitle?: string; background?: boolean } = {}) {
@@ -491,7 +491,7 @@ describe('a reader without a Next, which adds chapters as you scroll', () => {
       if (!part) return capture();
       asked.push(part);
       const a = adds[at];
-      const chapters = (a.titles ?? ['more']).map((title) => ({ title, html: `<p>${title} text ${at}</p>`, words: 40 }));
+      const chapters = (a.titles ?? ['more']).map((title) => ({ title, html: `<p>${title} text ${at}</p>`, words: 80 }));
       return { url: a.url ?? page.state().url, book: { kind: 'html', generator: 'clip', title: a.story ?? part.story, authors: [], words: 40 * chapters.length, chapters, images: [], warnings: [], ...(a.continues ? { continues: true } : {}) } };
     };
     s.deps.extend = async (_k, b) => void extended.push(b.chapters[0].html);
@@ -575,7 +575,7 @@ describe('a reader without a Next, which adds chapters as you scroll', () => {
 });
 
 describe('pages that still show saved chapters', () => {
-  const all = { chapters: ['Chapter 1'], words: 40, all: true };
+  const all = { chapters: ['Chapter 1'], words: 80, all: true };
   it('asks what the story has, passes over a page with nothing new and never saves it again', async () => {
     const s = site(pages(3));
     const capture = s.deps.page.capture;
@@ -617,6 +617,86 @@ describe('pages that still show saved chapters', () => {
     expect(s.saved).toHaveLength(0);
     s.run.resume();
     expect(await settle(s.run)).toMatchObject({ state: 'finished', saved: 1 });
+  });
+
+  it('goes on through chapters whose page names no story, on the story’s own site', async () => {
+    const titled = ['Glass - Prologue', 'The Cracks - The Cracks', 'Glass - Chapter 1'];
+    const s = site(pages(3, (i) => ({ title: titled[i], last: i === 2 })), { key: null, background: true });
+    const capture = s.deps.page.capture;
+    let own = 'Glass';
+    s.deps.page.capture = async () => {
+      const got = await capture();
+      return { ...got, book: { ...got.book, site: own } };
+    };
+    void s.run.start();
+    expect(await settle(s.run)).toMatchObject({ state: 'finished', saved: 3 });
+    // On a site with many stories it's another story, as before.
+    const o = site(pages(3, (i) => ({ title: titled[i], last: i === 2 })), { key: null, background: true });
+    const cap = o.deps.page.capture;
+    own = 'Example Reads';
+    o.deps.page.capture = async () => {
+      const got = await cap();
+      return { ...got, book: { ...got.book, site: own } };
+    };
+    void o.run.start();
+    expect(await settle(o.run)).toMatchObject({ state: 'finished', saved: 1 });
+  });
+
+  it('doesn’t start a story from a page with next to no text', async () => {
+    const s = site(pages(1, () => ({ last: true })), { key: null, background: true });
+    const capture = s.deps.page.capture;
+    s.deps.page.capture = async () => {
+      const got = await capture();
+      return { ...got, book: { ...got.book, words: 30 } };
+    };
+    void s.run.start();
+    expect(await settle(s.run)).toMatchObject({ state: 'paused', message: MESSAGES.empty });
+    expect(s.saved).toEqual([]);
+  });
+
+  it('looks again at a page with only a pop-up’s words, and finds the chapter or its lock', async () => {
+    const thin = (late: Partial<FakeChapter>) => {
+      const list = pages(3);
+      const s = site(list, { background: true });
+      const capture = s.deps.page.capture;
+      let looks = 0;
+      s.deps.page.capture = async () => {
+        const got = await capture();
+        if (s.at !== 1 || looks++) return got;
+        Object.assign(list[1], late);
+        return { ...got, book: { ...got.book, words: 49 } };
+      };
+      return s;
+    };
+    const locked = thin({ lock: ['Unlock with Patreon'] });
+    void locked.run.start();
+    expect(await settle(locked.run)).toMatchObject({ state: 'paused', message: MESSAGES.locked, saved: 1 });
+    const slow = thin({});
+    void slow.run.start();
+    await settle(slow.run);
+    expect(slow.saved.slice(0, 2).map((x) => x.title)).toEqual(['Chapter 1', 'Chapter 2']);
+  });
+
+  it('doesn’t take a site’s error page for a chapter', async () => {
+    const s = site(pages(3), { background: true });
+    const state = s.deps.page.state;
+    let code = 429;
+    s.deps.page.state = () => ({ ...state(), ...(s.at === 1 && code ? { error: { url: state().url, code } } : {}) });
+    void s.run.start();
+    expect(await settle(s.run)).toMatchObject({ state: 'paused', message: siteError(429) });
+    expect(s.saved).toHaveLength(1);
+    // The page came after all.
+    code = 0;
+    s.run.resume();
+    await settle(s.run);
+    expect(s.saved.length).toBeGreaterThan(1);
+    // An error of a page left since is no matter; a human check that answers 403 is one.
+    expect(errorOf({ url: 'https://x.example/2', error: { url: 'https://x.example/1', code: 404 } })).toBeUndefined();
+    const b = site(pages(2, () => ({ botWidget: true })), { background: true });
+    const st = b.deps.page.state;
+    b.deps.page.state = () => ({ ...st(), error: { url: st().url, code: 403 } });
+    void b.run.start();
+    expect(await settle(b.run)).toMatchObject({ message: MESSAGES.bot });
   });
 
   it('a site that keeps drawing the same text anew doesn’t keep the run going for ever', async () => {

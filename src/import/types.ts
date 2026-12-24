@@ -66,6 +66,8 @@ export interface ImportedBook {
   identifiers?: string[];
   /** A clip of text a page added: it goes on with the chapter before rather than starting one. */
   continues?: boolean;
+  /** A clip's site as the page names it (og:site_name): an author's own site is often called like the story. */
+  site?: string;
   /** A clip whose page had paragraphs still empty after scrolling to them: how many. */
   blank?: number;
   /** A clip of the next page of the chapter saved last (one chapter over several pages): added to it. */

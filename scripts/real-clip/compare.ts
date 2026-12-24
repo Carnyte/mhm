@@ -2,8 +2,8 @@
 // (docs/clipping/p-clip4.md G-1). It knows no site: the chapter's box is the one that holds its paragraphs.
 //
 // Fails: paragraphs of the chapter's box that aren't in the clip, text no page showed, text twice or in another
-// order, a chapter saved into another, skipped or repeated numbers, one name twice, a name the page doesn't have, a
-// chapter far shorter than the rest. Text from other boxes in between (comment counts, adverts) is only noted.
+// order, a chapter saved into another, skipped or repeated numbers, one name twice, a name the page doesn't have.
+// Notes: a chapter far shorter than the rest or without a number. Text from other boxes in between (comment counts, adverts) is only noted.
 
 import { clipChapterNumber } from '../../src/import/clip';
 import { countWords, htmlToText } from '../../src/utils/format';
@@ -36,6 +36,8 @@ export interface ChapterResult {
   /** In the clip, but from outside the chapter's place on the page: a button's label, a menu. */
   strays: Piece[];
   problems: string[];
+  /** Worth a look, no fault by itself: writers do these on purpose. */
+  notes: string[];
 }
 
 export interface RunResult {
@@ -43,6 +45,9 @@ export interface RunResult {
   problems: string[];
   ok: boolean;
 }
+
+/** The site's own links to the chapters around ("Last Chapter  Next Chapter"): no part of the story; nor what a player says to old browsers. */
+const turning = (s: string) => !squash(s.replace(/\b(?:next|previous|prev|last|first)(?: (?:chapter|episode|part|page))?\b/gi, '')) || /\brequires? a modern (?:internet |web )?browser\b/i.test(s);
 
 /** Letters and digits only: spacing, quotes and dashes are changed by the cleanup on purpose. */
 const squash = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
@@ -151,7 +156,7 @@ export function compareRun(saved: Saved[], pages: PageText[], expected?: number)
   const chapters = saved.map((c, n): ChapterResult => {
     const m = matches[n];
     const text = paragraphs(c.html);
-    const r: ChapterResult = { title: c.title, words: countWords(text.join(' ')), lost: [], boxes: [], added: m.missing.map((i) => own(text[i])), twice: m.twice.map((i) => own(text[i])), strays: [], problems: [] };
+    const r: ChapterResult = { title: c.title, words: countWords(text.join(' ')), lost: [], boxes: [], added: m.missing.map((i) => own(text[i])), twice: m.twice.map((i) => own(text[i])), strays: [], problems: [], notes: [] };
     const page = pages[m.page];
     if (!page) {
       r.problems.push('no page showed this text');
@@ -189,7 +194,7 @@ export function compareRun(saved: Saved[], pages: PageText[], expected?: number)
     const first = mine.indexOf(true);
     const last = mine.lastIndexOf(true);
     const miss = (i: number, edge: boolean) => {
-      if (!keys[i] || mine[i] || covers(m.spans, i) > 0.5 || page.blocks[i][3]) return;
+      if (!keys[i] || mine[i] || turning(page.blocks[i][1]) || covers(m.spans, i) > 0.5 || page.blocks[i][3]) return;
       const p = piece(page, i);
       // A heading inside the chapter: kept as one, or worth a look.
       if (page.blocks[i][2]) whole.includes(keys[i]) || edge || r.boxes.push(p);
@@ -216,8 +221,8 @@ export function compareRun(saved: Saved[], pages: PageText[], expected?: number)
   const lengths = chapters.map((c) => c.words).sort((a, b) => a - b);
   const median = lengths[Math.floor(lengths.length / 2)] ?? 0;
   chapters.forEach((c, i) => {
-    if (c.words < median * 0.35) c.problems.push(`far shorter than the others (${c.words} words, they have about ${median})`);
-    if (i && numbers[i] == null && numbers[i - 1] != null) c.problems.push('no number, unlike the one before');
+    if (c.words < median * 0.35) c.notes.push(`far shorter than the others (${c.words} words, they have about ${median})`);
+    if (i && numbers[i] == null && numbers[i - 1] != null) c.notes.push('no number, unlike the one before');
     if (i && numbers[i] != null && numbers[i - 1] != null && numbers[i] !== numbers[i - 1]! + 1) c.problems.push(`number ${numbers[i]} after ${numbers[i - 1]}`);
     for (let j = 0; j < i; j++) {
       if (squash(saved[j].title) === squash(saved[i].title)) c.problems.push(`same name as chapter ${j + 1}`);
@@ -242,6 +247,7 @@ export function verdict(r: RunResult, show = false): string {
   r.chapters.forEach((c, i) => {
     out.push(`${c.problems.length ? '✗' : '✓'} ${i + 1}. ${c.title} · ${c.words} words`);
     for (const p of c.problems) out.push(`    ! ${p}`);
+    for (const p of c.notes) out.push(`    ? ${p}`);
     list('missing', c.lost);
     list('added', c.added);
     list('twice', c.twice);

@@ -15,17 +15,15 @@
 // writes the captured page there, outside the repo)
 
 import { existsSync, writeFileSync } from 'fs';
-import type { BrowserContext, Page } from 'playwright-core';
-import { AutoClip, MESSAGES, type AutoClipPage, type AutoClipStatus } from '../src/features/autoClip';
+import type { BrowserContext } from 'playwright-core';
+import { MESSAGES, siteError, type AutoClipStatus } from '../src/features/autoClip';
 import { chapterPrint, checkChapters } from '../src/features/clipCheck';
 import { parseClip } from '../src/import/clip';
 import { clipPage } from '../src/net/clipPage';
 import { clipScript } from '../src/net/clipScript';
 import type { ImportedBook } from '../src/import/types';
-import { NEXT_MESSAGE } from '../src/net/nextScript';
-import type { StoryKey } from '../src/sources/keys';
 import { compareRun, verdict } from './real-clip/compare';
-import { pageTextScript, toPageText, type PageText } from './real-clip/pageText';
+import { runOn, STUB } from './real-clip/drive';
 
 const LOREM = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua';
 
@@ -57,9 +55,6 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><title>Glass Orchard - Chapte
 <footer class="site-footer">Copyright Example Reads</footer>
 <script>setTimeout(function () { document.getElementById('later').textContent = 'The text the reader script put in later.'; }, 400);</script>
 </body></html>`;
-
-/** The app's WebView bridge, as the page sees it (a string: tsx would add helpers to a function). */
-const STUB = 'window.ReactNativeWebView = { postMessage: function (s) { window.__clipPost(s); } };';
 
 const results: { name: string; ok: boolean; detail?: string }[] = [];
 
@@ -210,9 +205,11 @@ document.querySelectorAll('p').forEach(function (p) { io.observe(p); });</script
  * 'list': no Next, only the story's chapter list with this chapter marked; 'pick': only a <select> of chapters; 'icon': Next is an
  * arrow drawing without any label; 'div': Next is a <div> with a listener; 'fade': paragraphs are see-through until scrolled
  * to; 'window': only the paragraphs near the screen are in the page, the others are taken out again; 'teaser': chapter 3
- * shows two paragraphs and a notice to subscribe; 'paid': chapter 3 has a price in the chapter list, the only way on.
+ * shows two paragraphs and a notice to subscribe; 'paid': chapter 3 has a price in the chapter list, the only way on;
+ * 'aside': the site puts its whole reader in an <aside>; 'gate': the same, and chapter 3 is a patrons' notice above long comments (both as
+ * wanderinginn.com, seen 2026-12-24).
  */
-const HARD = ['list', 'pick', 'icon', 'div', 'fade', 'window', 'teaser', 'paid'] as const;
+const HARD = ['list', 'pick', 'icon', 'div', 'fade', 'window', 'teaser', 'paid', 'aside', 'gate'] as const;
 type Hard = (typeof HARD)[number];
 const hardPage = (kind: Hard, n: number) => {
   const on = n < 3 ? `/${kind}/${n + 1}` : '';
@@ -227,9 +224,13 @@ const hardPage = (kind: Hard, n: number) => {
     fade: on ? `<a href="${on}">Next chapter</a>` : '',
     window: on ? `<a href="${on}">Next chapter</a>` : '',
     teaser: on ? `<a href="${on}">Next chapter</a>` : '',
+    aside: on ? `<a href="${on}">Next chapter</a>` : '',
+    gate: on ? `<a href="${on}">Next chapter</a>` : '',
     paid: `<ul>${[1, 2, 3].map((k) => `<li><a href="/paid/${k}">Chapter ${k}: ${names[k]}</a>${k === 3 ? ' <span>12 coins</span>' : ''}</li>`).join('')}</ul>`,
   };
-  const text = kind === 'window' ? '' : kind === 'teaser' && n === 3 ? `${para(0)}${para(1)}<div class="gate"><p>The rest of this chapter is for members only.</p><a href="/join">Become a member</a></div>` : all.join('');
+  const gate = kind === 'gate' && n === 3;
+  const wrap = kind === 'aside' || kind === 'gate' ? ['<aside class="drs">', '</aside>'] : ['', ''];
+  const text = gate ? '<div class="protected-post"><h2>Patreon Exclusive</h2><p>Support us on Patreon to access this content.</p><p>Minimum tier: Tea or higher.</p><a href="/join">Unlock with Patreon</a></div>' : kind === 'window' ? '' : kind === 'teaser' && n === 3 ? `${para(0)}${para(1)}<div class="gate"><p>The rest of this chapter is for members only.</p><a href="/join">Become a member</a></div>` : all.join('');
   const script =
     kind === 'fade'
       ? `var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) e.target.classList.add('in'); }); }); document.querySelectorAll('.text p').forEach(function (p) { io.observe(p); });`
@@ -239,111 +240,8 @@ function draw() { var from = Math.max(0, Math.floor((pageYOffset - box.offsetTop
 addEventListener('scroll', draw); draw();`
         : '';
   return `<!DOCTYPE html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fern Hollow - Chapter ${n}: ${names[n]}</title><style>p { font-size: 18px } ${kind === 'fade' ? '.text p { opacity: 0; transition: opacity .3s } .text p.in { opacity: 1 }' : ''}</style></head><body>
-<article><h1>Chapter ${n}: ${names[n]}</h1><div class="text">${text}</div></article>${next[kind]}<script>${script}</script></body></html>`;
+${wrap[0]}<article><h1>Chapter ${n}: ${names[n]}</h1><div class="text">${text}</div></article>${wrap[1]}${next[kind]}${gate ? `<div id="comments" class="comment-list">${Array.from({ length: 9 }, (_, i) => `<div class="comment"><p>K${i} ${LOREM}. ${LOREM}.</p><p>${LOREM}. ${LOREM}. ${LOREM}.</p></div>`).join('')}</div>` : ''}<script>${script}</script></body></html>`;
 };
-
-/** The runner on a real page: the app's scripts injected as web.tsx does, saving into memory. */
-async function runOn(ctx: BrowserContext, url: string, count: number, background = false, resume?: { chapters: number; lastTitle: string }): Promise<{ status: AutoClipStatus; saved: string[]; text: string[]; urls: string[]; waits: number; pages: PageText[] }> {
-  const page: Page = await ctx.newPage();
-  const posts: Record<string, unknown>[] = [];
-  await page.exposeFunction('__clipPost', (s: string) => void posts.push(JSON.parse(s)));
-  await page.addInitScript(STUB);
-  let loading = false;
-  page.on('request', (r) => {
-    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) loading = true;
-  });
-  page.on('load', () => (loading = false));
-  await page.goto(url, { waitUntil: 'load' });
-  let seq = 0;
-  const ask = async (_type: string, script: (nonce: string) => string, ms = 5000): Promise<Record<string, unknown>> => {
-    const nonce = `n${++seq}`;
-    await page.evaluate(script(nonce)).catch((e) => process.env.CLIP_DEBUG && console.log(url, String(e).slice(0, 300)));
-    for (let i = 0; i < ms / 25; i++) {
-      const m = posts.find((p) => p.nonce === nonce);
-      if (m) return m;
-      await page.waitForTimeout(25);
-    }
-    throw new Error('The page didn’t answer.');
-  };
-  // The scripts and parsing exactly as the app's two browsers use them.
-  const app = clipPage(ask);
-  // As the real test's copy of the app does (scripts/real-clip/app/clipPage.ts): what the page shows, after every capture.
-  const pages: PageText[] = [];
-  const pageApi: AutoClipPage = {
-    ...app,
-    capture: async (part, was) => {
-      try {
-        return await app.capture(part, was);
-      } finally {
-        const t = toPageText(await ask(NEXT_MESSAGE, pageTextScript));
-        if (t) pages.push(t);
-      }
-    },
-    state: () => ({ url: page.url(), loading }),
-  };
-  const key = 'local:check' as StoryKey;
-  // A background run starts with no story: its first page makes one.
-  let made = !background || !!resume;
-  let chapters = resume?.chapters ?? 0;
-  const text: string[] = [];
-  const urls: string[] = [];
-  const keep = (book: ImportedBook, at: string) => {
-    for (const c of book.chapters) {
-      saved.push(`${book.title} / ${c.title}`);
-      text.push(c.html);
-      urls.push(at);
-    }
-  };
-  const saved: string[] = [];
-  let clock = Date.now();
-  // The longest a page was looked at for the next chapter to show.
-  let waits = 0;
-  let loadingSince = 0;
-  const run = new AutoClip(
-    {
-      page: pageApi,
-      story: () => (made ? { key, title: 'Checked story', chapters, lastUrl: resume ? url : 'https://elsewhere.example/', lastTitle: resume?.lastTitle } : undefined),
-      create: async (book, at) => {
-        made = true;
-        keep(book, at);
-        chapters = book.chapters.length;
-        return key;
-      },
-      findClipped: () => undefined,
-      saved: () => async (back) => (back >= saved.length ? undefined : { title: saved[saved.length - 1 - back].split(' / ')[1], html: text[text.length - 1 - back], url: urls[urls.length - 1 - back] }),
-      extend: async (_k, book) => {
-        text[text.length - 1] += book.chapters.map((c) => c.html).join('');
-      },
-      append: async (_k, book, at) => {
-        keep(book, at);
-        chapters += book.chapters.length;
-        return chapters - book.chapters.length + 1;
-      },
-      // Virtual time for the pace; the page gets real time to load and render.
-      now: () => clock,
-      sleep: async (ms) => {
-        clock += ms;
-        await page.waitForTimeout(60);
-      },
-      random: () => 0,
-      onChange: (s) => {
-        const loading = s.state === 'running' && s.phase === 'loading';
-        if (loading) loadingSince ||= clock;
-        else if (loadingSince) {
-          if (s.state === 'running') waits = Math.max(waits, clock - loadingSince);
-          loadingSince = 0;
-        }
-      },
-    },
-    { key: background && !resume ? undefined : key, count, pace: 'quick', background },
-  );
-  void run.start();
-  for (let i = 0; i < 1800 && (run.current.state === 'running' || !run.current.state); i++) await page.waitForTimeout(50);
-  const status = run.current;
-  run.stop();
-  await ctx.close();
-  return { status, saved, text, urls, waits, pages };
-}
 
 /**
  * Clip tapped by hand: chapter 1, then again after scrolling on oneself (the site draws its text anew
@@ -449,12 +347,13 @@ async function main() {
       const lazy = u.pathname.match(/^\/lazy\/(\d)$/);
       const hard = u.hostname === 'hard.example.test' ? u.pathname.match(/^\/([a-z]+)\/([1-3])$/) : null;
       const body = hard ? hardPage(hard[1] as Hard, Number(hard[2])) : paged ? pagedPage(paged[1] as 'both' | 'turn', Number(paged[2]), Number(u.searchParams.get('page') ?? 1)) : lazy ? lazyPage(Number(lazy[1])) : u.hostname === 'under.example.test' && u.pathname === '/under/3' ? underPage() : scroll ? scrollPage(scroll) : u.hostname === 'spa.example.test' && u.pathname === '/viewer' ? SPA : m ? (m[1] === 's' ? staticPage(Number(m[2]), 3) : cfPage(Number(m[2]))) : null;
+      if (u.hostname === 'broken.example.test' && u.pathname === '/s/2') return route.fulfill({ status: 503, contentType: 'text/html; charset=utf-8', body: `<html><head><title>Iron Harbour - Error</title></head><body><h1>Sorry</h1><p>${LOREM}.</p><p>${LOREM}.</p></body></html>` });
       return body ? route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body }) : route.fulfill({ status: 404, body: 'not here' });
     });
       return sites;
     };
     // Each on a page of its own, side by side (the scrolling ones wait for real).
-    const [spa, plain, capped, cf, bgSpa, bgPlain, scr, fg, boxed, again, under, onward, both, turn, lazy, onlyOne, ...hard] = await Promise.all([
+    const [spa, plain, capped, cf, bgSpa, bgPlain, scr, fg, boxed, again, under, onward, both, turn, lazy, onlyOne, broken, ...hard] = await Promise.all([
       runOn(await newSites(), 'https://spa.example.test/viewer', 10),
       runOn(await newSites(), 'https://static.example.test/s/1', 10),
       runOn(await newSites(), 'https://static.example.test/s/1', 2),
@@ -471,6 +370,7 @@ async function main() {
       runOn(await newSites(), 'https://paged.example.test/turn/1', 2000, true),
       runOn(await newSites(), 'https://lazy.example.test/lazy/1', 2000, true),
       runOn(await newSites(), 'https://paged.example.test/turn/1', 1),
+      runOn(await newSites(), 'https://broken.example.test/s/1', 2000, true),
       ...HARD.map(async (kind) => runOn(await newSites(), `https://hard.example.test/${kind}/1`, 2000, true)),
     ]);
     check('SPA reader: 3 chapters saved in order', spa.saved.join(' | ') === 'Glass Orchard / Chapter 1 | Glass Orchard / Chapter 2 | Glass Orchard / Chapter 3', spa.saved.join(' | '));
@@ -501,13 +401,14 @@ async function main() {
 
     check('chapter in pages: a run of one chapter takes all its pages and nothing more', onlyOne.saved.length === 1 && has(onlyOne.text[0], 'G1', 18) && !onlyOne.text[0].includes('G2 ') && onlyOne.status.state === 'finished', `${onlyOne.saved.join(' | ')} ${said(onlyOne)}`);
 
+    check('an error page isn’t saved as a chapter', broken.saved.length === 1 && broken.status.state === 'paused' && said(broken) === siteError(503), `${broken.saved.join(' | ')} · ${said(broken)}`);
     HARD.forEach((kind, i) => {
       const x = hard[i];
-      const n = kind === 'teaser' || kind === 'paid' ? 2 : 3;
+      const n = kind === 'teaser' || kind === 'paid' || kind === 'gate' ? 2 : 3;
       check(`${kind}: ${n} chapters`, x.saved.map((t) => t.replace('Fern Hollow / ', '')).join(' | ') === ['Chapter 1: One', 'Chapter 2: Two', 'Chapter 3: Three'].slice(0, n).join(' | '), `${x.saved.join(' | ')} · ${said(x)}`);
       check(`${kind}: each whole, in order`, x.text.length >= n && x.text.slice(0, n).every((t, k) => (t.match(/H\d paragraph \d+ /g) ?? []).join() === Array.from({ length: 30 }, (_, j) => `H${k + 1} paragraph ${j} `).join()), x.text.map((t) => (t.match(/ paragraph \d+ /g) ?? []).length).join(','));
     });
-    for (const kind of ['teaser', 'paid'] as const) {
+    for (const kind of ['teaser', 'paid', 'gate'] as const) {
       const x = hard[HARD.indexOf(kind)];
       check(`${kind}: waits for the user, the locked chapter not saved`, x.status.state === 'paused' && said(x) === MESSAGES.locked && x.saved.length === 2, `${x.saved.length} · ${said(x)}`);
     }

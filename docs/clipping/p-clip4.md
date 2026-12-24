@@ -82,6 +82,16 @@ On made-up pages only: chapters swapped in place · one page per chapter · chap
 chapters in pieces · web components and frames · **one chapter over several pages** · **paragraphs filled in only when scrolled to** · **text that fades in, or is taken out again off screen** · **no usual Next** · **locked teasers**.
 To look for: text in columns turned sideways · recycled paragraphs in a box whose size changes · Next that asks "are you sure" · adverts between two chapters.
 
+### A first look without the Mac (`scripts/real-clip/browse.ts`, 2026-12-24)
+The app's scripts and runner in the container's Chromium on live sites, up to 5 chapters each at reading pace, compared with the page. User, 2026-12-24: "try
+finding some yourself, browse them and start clipping". It asks robots.txt first (rules for any agent and for Claude) and never gets past a refusal.
+It isn't the app: only `run.mjs` makes a site count. Not for Novelpia.
+- **Sites left alone**: Royal Road, Standard Ebooks and the Manifold readers (robots.txt says no to Claude); Scribble Hub, American Literature, rezendi.com
+  (refuse the container's browser); Wikisource from the container (429 for its shared address). Syosetu: said not to allow copying whole texts.
+- What the first real sites showed, all fixed the same day: an error page (429) saved as a chapter (`siteError`, `onHttpError`); a patrons-only notice saved as one, as
+  the site keeps its whole reader in an `<aside>` (`aSidebar`); a pop-up's 49 words saved as one (looked at again, then `MESSAGES.empty`); serials named after
+  their first chapter ("Gestation 1.1" for Worm: `site`, `storyNamed`); author and site in the story's name (between bars).
+
 ### No usual Next (2026-12-24, made-up pages only)
 Before: the run ended after one chapter as if the story were over. `otherWays()` in `nextScript.ts`, only when there's no Next, not even a disabled one, in this order:
 - an element of no special kind that says Next and has the hand cursor (not in carousels);
