@@ -2,7 +2,8 @@
 // clips real chapters at reading pace, and every one is compared with what the page showed.
 //
 //   node scripts/real-clip/run.mjs <first chapter's https link> [more links]
-//     --fresh 4 --later 4 --visible 2   chapters per step (10 a site; see app/RealClip.tsx)
+//     --fresh 3 --later 2 --away 3 --visible 2   chapters per step (10 a site; see app/RealClip.tsx)
+//     --prebuild  makes the copy's ios/ anew first: needed when native code or plugins changed since ios/ was made
 //     --show      also prints the first words of what's missing or added (story text: only on your own screen)
 //     --outline   also prints how the page is built, without its words
 //     --keep      keeps the copy and the simulator for another run (run again without it to clean up)
@@ -35,19 +36,19 @@ const simctl = (...args) => run('xcrun', ['simctl', ...args]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function options(argv) {
-  const o = { urls: [], fresh: 4, later: 4, visible: 2, show: false, outline: false, keep: false };
+  const o = { urls: [], fresh: 3, later: 2, away: 3, visible: 2, show: false, outline: false, keep: false, prebuild: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (['--fresh', '--later', '--visible'].includes(a)) {
+    if (['--fresh', '--later', '--away', '--visible'].includes(a)) {
       const n = Number(argv[++i]);
       if (!Number.isInteger(n) || n < 0) throw new Error(`${a} needs a number.`);
       o[a.slice(2)] = n;
-    } else if (['--show', '--outline', '--keep'].includes(a)) o[a.slice(2)] = true;
+    } else if (['--show', '--outline', '--keep', '--prebuild'].includes(a)) o[a.slice(2)] = true;
     else if (/^https:\/\//.test(a)) o.urls.push(a);
     else throw new Error(`Not understood: ${a}`);
   }
   if (!o.urls.length) throw new Error('Give a chapter’s https link.');
-  if (o.fresh < 1 || o.fresh + o.later + o.visible > 30) throw new Error('Between 1 and 30 chapters a site.');
+  if (o.fresh < 1 || o.fresh + o.later + o.away + o.visible > 30) throw new Error('Between 1 and 30 chapters a site.');
   return o;
 }
 
@@ -100,6 +101,10 @@ async function main() {
     writeFileSync(join(copy, MARK), '');
     run('cp', ['-Rc', `${repo}/.`, copy]);
     patch(copy);
+    if (o.prebuild) {
+      say('Making its ios/ anew…');
+      run('npx', ['expo', 'prebuild', '-p', 'ios'], { cwd: copy, stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8', CI: '1', EXPO_NO_GIT_STATUS: '1' } });
+    }
     writeFileSync(join(copy, 'ios', '.xcode.env.local'), `export NODE_BINARY=${JSON.stringify(process.execPath)}\n`);
     say('Building it for the simulator (a while)…');
     const log = join(work, 'build.log');
@@ -124,12 +129,14 @@ async function main() {
       simctl('install', udid, app);
       const docs = join(simctl('get_app_container', udid, id, 'data').trim(), 'Documents');
       mkdirSync(docs, { recursive: true });
-      writeFileSync(join(docs, 'realclip.json'), JSON.stringify({ url, fresh: o.fresh, later: o.later, visible: o.visible }));
+      writeFileSync(join(docs, 'realclip.json'), JSON.stringify({ url, fresh: o.fresh, later: o.later, away: o.away, visible: o.visible }));
       say(`Clipping ${url}`);
       simctl('launch', udid, id);
       const file = join(docs, 'realclip', 'result.json');
-      const until = Date.now() + (o.fresh + o.later + o.visible) * 80_000 + 300_000;
+      const until = Date.now() + (o.fresh + o.later + o.away + o.visible) * 80_000 + 300_000;
       let had = -1;
+      // The step off screen: another app in front when it asks, this one again when it's done or nothing more comes.
+      let out = 0;
       while (Date.now() < until) {
         await sleep(3000);
         let r;
@@ -137,6 +144,20 @@ async function main() {
           r = JSON.parse(readFileSync(file, 'utf8'));
         } catch {
           continue;
+        }
+        let away = {};
+        try {
+          away = JSON.parse(readFileSync(join(docs, 'realclip', 'away.json'), 'utf8'));
+        } catch {}
+        if (away.ask === 'leave' && !out) {
+          out = Date.now();
+          say('  another app in front');
+          simctl('launch', udid, 'com.apple.Preferences');
+        }
+        if (out > 0 && (away.ask === 'back' || Date.now() - out > 60_000 + o.away * 60_000)) {
+          out = -1;
+          say('  FicShelf in front again');
+          simctl('launch', udid, id);
         }
         if (r.chapters.length !== had) say(`  ${(had = r.chapters.length)} chapters checked in`);
         if (r.state === 'done') break;

@@ -8,6 +8,7 @@ jest.mock('expo-file-system', () => require('./helpers/fakeFs').fsModule());
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 jest.mock('../src/db/kv', () => require('./helpers/memoryKv').kvModule());
 jest.mock('../src/audio/player', () => ({ stop: jest.fn(), forgetListenPosition: jest.fn(), start: jest.fn() }));
+jest.mock('expo', () => ({ requireOptionalNativeModule: () => null }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('../src/net/clipPage', () => ({ clipPage: () => mockSite }));
 

@@ -10,14 +10,14 @@ import { outline, type PageText } from './pageText';
 
 const [dir, ...flags] = process.argv.slice(2);
 const json = (f: string) => JSON.parse(readFileSync(join(dir, f), 'utf8'));
-const result = json('result.json') as { state: string; error?: string; url: string; story?: string; asked: number; steps: { step: string; asked: number; message?: string }[]; chapters: Saved[] };
+const result = json('result.json') as { state: string; error?: string; url: string; story?: string; asked: number; steps: { step: string; asked: number; message?: string; how?: string }[]; chapters: Saved[] };
 const pages = readdirSync(dir)
   .filter((f) => /^page-\d+\.json$/.test(f))
   .sort((a, b) => parseInt(a.slice(5), 10) - parseInt(b.slice(5), 10))
   .map((f) => json(f) as PageText);
 
 console.log(`${result.url}\n“${result.story ?? '(no story)'}” · ${pages.length} looks at the page${result.state === 'done' ? '' : ' · CUT OFF'}`);
-for (const s of result.steps) console.log(`  ${s.step}: ${s.message ?? `${s.asked} chapters`}`);
+for (const s of result.steps) console.log(`  ${s.step}: ${s.message ?? `${s.asked} chapters`}${s.how ? ` · ${s.how}` : ''}`);
 if (result.error) console.log(`  error: ${result.error}`);
 const r = compareRun(result.chapters, pages, result.asked);
 console.log(verdict(r, flags.includes('--show')));

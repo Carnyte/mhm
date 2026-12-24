@@ -2,11 +2,14 @@
 // clips the asked story the way a user would, in three steps, and writes down what was saved.
 //  1. "Clip a whole story" from the link, stopped after `fresh` chapters;
 //  2. "Clip new chapters in the background" on that story, stopped after `later` more;
-//  3. "Clip the next chapters" in the visible browser, `visible` more.
+//  3. the same with FicShelf off screen (run.mjs opens another app when asked to), `away` more;
+//  4. "Clip the next chapters" in the visible browser, `visible` more.
 // A lock, a login or a human check ends it: it says so and goes no further.
 
 import { router } from 'expo-router';
 import { useEffect } from 'react';
+import { AppState } from 'react-native';
+import { awayStore } from '../../../src/features/clipAway';
 import { clipEngine, clipJobsStore } from '../../../src/features/clipJobs';
 import { chapterStore } from '../../../src/db/kv';
 import type { StoryKey } from '../../../src/sources/keys';
@@ -50,6 +53,21 @@ async function job(url: string, count: number, key?: StoryKey): Promise<{ key?: 
   }
 }
 
+/** A background job with the app off screen: run.mjs opens another app on 'leave' and this one again on 'back'. */
+async function offScreen(url: string, count: number, key: StoryKey) {
+  const sub = AppState.addEventListener('change', (state) => note('app', { state }));
+  const done = job(url, count, key);
+  await sleep(2500);
+  writeJson('away.json', { ask: 'leave' });
+  const r = await done;
+  note('off screen', { state: AppState.currentState, away: awayStore.get(), message: r.message });
+  const { how, refused, ended, chapters } = awayStore.get() ?? {};
+  writeJson('away.json', { ask: 'back', how, refused, ended, chapters });
+  for (let i = 0; i < 100 && AppState.currentState !== 'active'; i++) await sleep(200);
+  sub.remove();
+  return { ...r, how: `${how || 'nothing'} kept it going${refused ? ` (iOS’s task: ${refused})` : ''}, ${chapters ?? 0} chapters off screen${ended ? `, ended by iOS (${ended})` : ''}` };
+}
+
 async function visible(key: StoryKey, count: number): Promise<string | undefined> {
   const story = () => libraryStore.get().stories[key];
   const want = (story()?.chapters ?? 0) + count;
@@ -66,8 +84,8 @@ export async function test() {
   const c = await readConfig();
   if (!c) return;
   const url = String(c.url);
-  const [fresh, later, seen] = [c.fresh, c.later, c.visible].map((n) => Number(n) || 0);
-  const steps: { step: string; asked: number; message?: string }[] = [];
+  const [fresh, later, away, seen] = [c.fresh, c.later, c.away, c.visible].map((n) => Number(n) || 0);
+  const steps: { step: string; asked: number; message?: string; how?: string }[] = [];
   let key: StoryKey | undefined;
   const write = async (state: string, error?: string) => {
     const s = key ? libraryStore.get().stories[key] : undefined;
@@ -75,7 +93,7 @@ export async function test() {
     for (let i = 1; key && s && i <= s.chapters; i++) {
       chapters.push({ title: s.chapterTitles?.[i - 1] ?? `Chapter ${i}`, html: (await chapterStore.get(key, i)) ?? '', url: s.local?.clip?.urls[i - 1] ?? '' });
     }
-    writeJson('result.json', { state, error, url, story: s?.title, asked: fresh + later + seen, steps, chapters });
+    writeJson('result.json', { state, error, url, story: s?.title, asked: fresh + later + away + seen, steps, chapters });
   };
   try {
     // The user agreed to the notice on their own phone; this copy starts with nothing.
@@ -89,6 +107,12 @@ export async function test() {
     if (key && !r.message && later) {
       r = await job(url, later, key);
       steps.push({ step: 'later', asked: later, message: r.message });
+      await write('running');
+    }
+    if (key && !r.message && away) {
+      const o = await offScreen(url, away, key);
+      r = o;
+      steps.push({ step: 'away', asked: away, message: o.message, how: o.how });
       await write('running');
     }
     if (key && !r.message && seen) steps.push({ step: 'visible', asked: seen, message: await visible(key, seen) });
