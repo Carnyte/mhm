@@ -8,8 +8,8 @@
 
 ## State
 - **On the phone** ("Alex", iPhone 15 Pro Max): a Release build of `45a330f` with a fresh prebuild, installed 2026-12-24 (their time) over the old copy. **Not seen
-  running yet**: the phone was locked, so it couldn't be opened from the Mac. The free signing lasts about a week: until about **2026-12-31** (not read:
-  the Mac refuses the `security` command, don't put it in any call).
+  running yet**: the phone was locked, so it couldn't be opened from the Mac. When the free signing ends isn't known: a new
+  profile lasts a week (about 2026-12-31), but Xcode may have used the old one again (**2026-12-28 to 30**). The Mac refuses the `security` command, don't put it in any call.
 - **Checks at the last code commit**: tsc clean · jest 100 suites, 1609 passed · lint clean (`check-keys: ok`) · clip-check 120/120 · iOS bundle exports.
   Built for the simulator on the Mac (the clipping test); and for the phone.
 
