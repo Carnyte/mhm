@@ -98,6 +98,17 @@ const day = (ms: number) => {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 };
 
+/** The screen draws each step it's told of: ten a second are plenty, and the last one. */
+function nowAndThen(fn?: Progress): Progress {
+  let last = 0;
+  return (done, total) => {
+    const now = Date.now();
+    if (!fn || (done && done < total && now - last < 100)) return;
+    last = now;
+    fn(done, total);
+  };
+}
+
 /** Text packs well, pictures and EPUBs don't. */
 const isPacked = (name: string) => !/\.(?:html|txt|md)$/i.test(name);
 
@@ -122,7 +133,7 @@ export async function makeFullBackup(o: { downloads?: boolean; onProgress?: Prog
     const zip = new ZipWriter((b) => {
       // Whole arrays only: a view into a bigger one is a needless risk at the native boundary.
       if (b.length) handle.writeBytes(b.byteLength === b.buffer.byteLength ? b : b.slice());
-    });
+    }, 1);
     const lists = new Map<StoryKey, number[]>();
     for (const s of stories) {
       const list = await chapterStore.list(s.key);
@@ -131,7 +142,8 @@ export async function makeFullBackup(o: { downloads?: boolean; onProgress?: Prog
     }
     const total = [...lists.values()].reduce((n, l) => n + l.length, 0);
     let done = 0;
-    o.onProgress?.(0, total);
+    const tell = nowAndThen(o.onProgress);
+    tell(0, total);
     for (const s of stories) {
       const dir = importDirName(s.key);
       const saved: { n: number; id?: string }[] = [];
@@ -142,7 +154,7 @@ export async function makeFullBackup(o: { downloads?: boolean; onProgress?: Prog
           await zip.addAsync(`chapters/${dir}/${n}.html`, row.html, false, pause);
           saved.push({ n, ...(row.remoteId ? { id: row.remoteId } : {}) });
         } else left.push(`“${s.title}”, chapter ${n}`);
-        o.onProgress?.(++done, total);
+        tell(++done, total);
         await pause();
       }
       const addFiles = async (folder: string, list: ReturnType<typeof storyFiles>) => {
@@ -293,11 +305,12 @@ async function restoreFull(a: Archive, onProgress?: Progress): Promise<Restored>
   if (!kv.writable) throw new Error('Nothing can be saved right now: the storage upgrade didn’t finish.');
   const need = [...a.entries.values()].reduce((n, e) => n + e.size, 0);
   if (Paths.availableDiskSpace < need + SPARE) throw new Error('There isn’t enough free space on this phone to restore this backup.');
-  const restored = new Map<StoryKey, Partial<LibraryStory>>();
+  const restored = new Set<StoryKey>();
   const failed: string[] = [];
   const total = a.packed.reduce((n, s) => n + a.data.texts![s.key].length, 0);
   let done = 0;
-  onProgress?.(0, total);
+  const tell = nowAndThen(onProgress);
+  tell(0, total);
   const held: StoryKey[] = [];
   try {
     for (const s of a.packed) {
@@ -308,16 +321,19 @@ async function restoreFull(a: Archive, onProgress?: Progress): Promise<Restored>
         held.push(s.key);
       }
       try {
-        const patch = await restoreStory(a, s, () => onProgress?.(++done, total));
-        if (patch) restored.set(s.key, patch);
+        const patch = await restoreStory(a, s, () => tell(++done, total));
+        if (patch) {
+          importBackup({ app: 'ficshelf', version: FULL_BACKUP_VERSION, stories: [s] }, new Map([[s.key, patch]]));
+          restored.add(s.key);
+        }
       } catch {
         failed.push(s.title);
       }
       done = from + a.data.texts![s.key].length;
-      onProgress?.(done, total);
+      tell(done, total);
       await pause();
     }
-    const stories = importBackup(a.data, restored);
+    const stories = importBackup(a.data, new Map());
     mergeStats(a.data.stats);
     noteRestored(a, failed.length > 0);
     invalidate('story:');
@@ -384,14 +400,19 @@ async function restoreStory(a: Archive, s: LibraryStory, onChapter: () => void):
         await pause();
       }
     }
-    const rows: { number: number; html: string; remoteId?: string }[] = [];
+    let rows: { number: number; html: string; remoteId?: string }[] = [];
+    if (!prev) await chapterStore.remove(s.key);
     for (const c of wanted) {
       const html = new TextDecoder().decode(await read(`chapters/${dir}/${c.from}.html`, MAX_CHAPTER));
       rows.push({ number: c.to, html: cleanChapter(html), remoteId: c.id });
+      if (!prev && rows.length >= 50) {
+        await chapterStore.putMany(s.key, rows);
+        rows = [];
+      }
       onChapter();
       await pause();
     }
-    await chapterStore.putMany(s.key, rows, prev ? { merge: true } : { replace: true });
+    await chapterStore.putMany(s.key, rows, prev ? { merge: true } : {});
   } catch (e) {
     if (bring) removeImportFiles(s.key);
     if (!prev) await chapterStore.remove(s.key).catch(() => {});

@@ -5,7 +5,7 @@
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 jest.mock('../src/db/kv', () => require('./helpers/memoryKv').kvModule());
-jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@expo/vector-icons/Ionicons', () => () => null);
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('../src/audio/player', () => ({ start: jest.fn(), stop: jest.fn() }));
 jest.mock('../src/sources/ao3/api', () => ({ ...jest.requireActual('../src/sources/ao3/api'), fetchMedia: jest.fn(async () => []) }));

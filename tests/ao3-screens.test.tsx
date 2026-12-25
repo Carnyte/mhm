@@ -4,7 +4,7 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 jest.mock('../src/db/kv', () => require('./helpers/memoryKv').kvModule());
 // Icons load a font asynchronously; nothing here looks at them.
-jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@expo/vector-icons/Ionicons', () => () => null);
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() } }));
 
 import { router } from 'expo-router';

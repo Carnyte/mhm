@@ -65,6 +65,7 @@ export function kvModule() {
       removeAll: async (keep?: string) => {
         for (const k of [...chapterRows.keys()]) if (!keep || !k.startsWith(keep)) chapterRows.delete(k);
       },
+      sizes: async (key: string) => new Map(chapterNumbers(key).map((n) => [n, chapterRows.get(`${key}#${n}`)!.html.length])),
       sizeBytes: async () => [...chapterRows.values()].reduce((n, r) => n + r.html.length, 0),
       renumber: async (key: string, map: Map<number, number | null>) => {
         const moving = [...map.keys()].map((from) => [from, chapterRows.get(`${key}#${from}`)] as const);

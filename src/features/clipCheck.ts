@@ -38,6 +38,23 @@ export interface ChapterPrint {
 /** Where the ids of doubts the user said are fine are kept (kv). */
 export const fineKey = (story: string) => `clipFine:${story}`;
 
+/** What was noticed last time, and about which chapters (kv): a story that hasn't changed isn't read through again. */
+export const checkedKey = (story: string) => `clipChecked:${story}`;
+/** Goes up when the check itself changes: older results then don't count. */
+export const CHECK_VERSION = 1;
+
+export interface Checked {
+  v: number;
+  /** The story as it was (storyPrint). */
+  of: string;
+  doubts: Doubt[];
+}
+
+/** Changes with the story's chapters: added, removed, renamed or gone on with. */
+export function storyPrint(s: { chapters: number; words?: number; updated?: number; chapterTitles?: string[]; local?: { size: number } }): string {
+  return [s.chapters, s.words ?? 0, s.updated ?? 0, s.local?.size ?? 0, printOf((s.chapterTitles ?? []).join('\n'))].join(':');
+}
+
 /** Letters a paragraph needs to be told from any other. */
 const LONG = 40;
 /** From this many chapters on, "the others" says something. */

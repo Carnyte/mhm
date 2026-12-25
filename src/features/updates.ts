@@ -57,6 +57,8 @@ export function storiesToCheck(): LibraryStory[] {
 
 /** How long the background task may spend asking sites (iOS gives it a short window). */
 export const BACKGROUND_BUDGET_MS = 25_000;
+/** Of that, how long FanFiction.net's hidden browser may take to come back. */
+const BRIDGE_BACK_MS = 8000;
 /** Downloads refreshed only because the site's version changed, per check (oldest copies first). */
 export const MAX_QUIET_REDOWNLOADS = 3;
 
@@ -193,8 +195,7 @@ export async function checkForUpdates(opts: CheckOptions = {}) {
   };
 
   /** One answer of a batched check, saved as it arrives. */
-  const apply = async (r: UpdateResult) => {
-    const before = libraryStore.get().stories[r.key];
+  const apply = (r: UpdateResult, before = libraryStore.get().stories[r.key]) => {
     if (!before) return;
     // Not checked: it keeps its place at the front of the line.
     if (r.error) {
@@ -211,7 +212,6 @@ export async function checkForUpdates(opts: CheckOptions = {}) {
       patchStory(r.key, { restricted: true, lastCheckedAt: now });
       return;
     }
-    if (r.chapterIds) await applyChapterIds(r.key, r.chapterIds);
     // Titles seen whole and in the current order (AO3's /navigate).
     if (r.chapterTitles?.length) patchStory(r.key, { chapterTitles: [...r.chapterTitles] });
     const seen = r.info ?? r.meta;
@@ -233,14 +233,17 @@ export async function checkForUpdates(opts: CheckOptions = {}) {
     if (!stories.length) return;
     const handed = new Set<UpdateResult>();
     const take = async (rs: UpdateResult[]) => {
-      for (const r of rs) {
-        handed.add(r);
-        await apply(r);
-        if (!answered.has(r.key)) {
-          answered.add(r.key);
-          tick();
+      const before = new Map(rs.map((r) => [r.key, libraryStore.get().stories[r.key]]));
+      for (const r of rs) if (before.get(r.key) && r.chapterIds && !r.error && !r.gone && !r.restricted) await applyChapterIds(r.key, r.chapterIds);
+      libraryStore.batch(() => {
+        for (const r of rs) {
+          handed.add(r);
+          apply(r, before.get(r.key));
         }
-      }
+      });
+      const fresh = new Set(rs.map((r) => r.key).filter((k) => !answered.has(k)));
+      fresh.forEach((k) => answered.add(k));
+      if (fresh.size) tick(fresh.size);
     };
     try {
       const results = await source.checkUpdates!(stories, {
@@ -305,7 +308,7 @@ async function autoDownload(stories: LibraryStory[], stale: LibraryStory[] = [],
   }
   for (const s of grown) {
     if (o.signal?.aborted) return;
-    await downloadStory(s, { quiet: true, priority: 'background' });
+    await downloadStory(s, { quiet: true, priority: 'background', fresh: true });
   }
   for (const s of refresh) {
     if (o.signal?.aborted || (o.deadline != null && Date.now() > o.deadline)) return;
@@ -373,7 +376,11 @@ export function snoozeStory(key: StoryKey, notify: boolean) {
 export async function runBackgroundCheck() {
   // Sites checked recently (the app was open) wait; iOS doesn't run the task on the dot, hence half
   // the interval.
-  const sources = dueSources(Date.now(), 0.5).filter((id) => id !== 'ffn' || bridge.pageReady);
+  const began = Date.now();
+  const due = dueSources(began, 0.5);
+  // It went while memory was short (bridge.rest): brought back for this.
+  if (due.includes('ffn') && !bridge.wanted && bridge.pageUrl) await bridge.waitReady(BRIDGE_BACK_MS);
+  const sources = due.filter((id) => id !== 'ffn' || bridge.pageReady);
   if (!sources.length) return;
   const ctrl = new AbortController();
   let sub: { remove: () => void } | undefined;
@@ -386,7 +393,7 @@ export async function runBackgroundCheck() {
     await checkForUpdates({
       quiet: true,
       sources,
-      deadline: Date.now() + BACKGROUND_BUDGET_MS,
+      deadline: began + BACKGROUND_BUDGET_MS,
       signal: ctrl.signal,
       background: true,
     });

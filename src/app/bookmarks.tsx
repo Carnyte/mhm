@@ -1,6 +1,6 @@
 // Bookmarks saved from the reader (chapter + position + optional note).
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack } from 'expo-router';
 import { Alert, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { showActions } from '../components/Sheet';

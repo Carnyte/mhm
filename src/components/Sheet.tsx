@@ -1,8 +1,8 @@
 // Global action sheet + option picker + toast, rendered once at the root.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createStore, useStore } from '../state/store';
 import { useTheme } from '../theme';
@@ -113,12 +113,17 @@ export function SheetHost() {
                 <View style={styles.header}>
                   <Text style={{ color: c.text, fontWeight: '700', fontSize: 16 }}>{sheet.title}</Text>
                 </View>
-                <ScrollView style={{ maxHeight: 520 }}>
-                  {sheet.options.map((o, i) => {
+                {/* A story's chapters can be thousands of rows. */}
+                <FlatList
+                  style={{ maxHeight: 520 }}
+                  data={sheet.options}
+                  extraData={sheet.value}
+                  keyExtractor={(_, i) => String(i)}
+                  initialNumToRender={15}
+                  renderItem={({ item: o }) => {
                     const active = o.value === sheet.value;
                     return (
                       <Pressable
-                        key={i}
                         accessibilityRole="button"
                         accessibilityState={{ selected: active }}
                         onPress={() => {
@@ -134,8 +139,8 @@ export function SheetHost() {
                         {active && <Ionicons name="checkmark" size={20} color={c.accent} />}
                       </Pressable>
                     );
-                  })}
-                </ScrollView>
+                  }}
+                />
               </>
             )}
             <Pressable onPress={close} style={[styles.cancel, { backgroundColor: c.surfaceAlt }]} accessibilityRole="button">

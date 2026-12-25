@@ -5,7 +5,7 @@
 const mockDataUri = jest.fn(async (path: string) => `data:image/jpeg;base64,${Buffer.from(path).toString('base64')}`);
 jest.mock('../src/net/bridge', () => ({ bridge: { dataUri: (p: string) => mockDataUri(p) } }));
 
-import { clearImageCache, directImageUri, loadImage } from '../src/net/images';
+import { clearImageCache, directImageUri, imageCacheSize, loadImage, MAX_IMAGE_CHARS } from '../src/net/images';
 
 beforeEach(() => {
   mockDataUri.mockClear();
@@ -44,5 +44,22 @@ describe('loadImage', () => {
     await expect(loadImage('data:image/gif;base64,R0lGOD')).resolves.toBe('data:image/gif;base64,R0lGOD');
     await expect(loadImage('https://img.wattpad.com/cover/1-512-k1.jpg')).resolves.toBe('https://img.wattpad.com/cover/1-512-k1.jpg');
     expect(mockDataUri).not.toHaveBeenCalled();
+  });
+});
+
+describe('the cache', () => {
+  it('holds only so much, and drops what was used longest ago', async () => {
+    mockDataUri.mockImplementation(async () => `data:image/png;base64,${'A'.repeat(MAX_IMAGE_CHARS / 4)}`);
+    for (const n of [1, 2, 3]) await loadImage(`/image/${n}/`);
+    await loadImage('/image/1/');
+    await loadImage('/image/4/');
+    expect(imageCacheSize()).toBeLessThanOrEqual(MAX_IMAGE_CHARS);
+    mockDataUri.mockClear();
+    await loadImage('/image/1/');
+    expect(mockDataUri).not.toHaveBeenCalled();
+    await loadImage('/image/2/');
+    expect(mockDataUri).toHaveBeenCalledTimes(1);
+    clearImageCache();
+    expect(imageCacheSize()).toBe(0);
   });
 });

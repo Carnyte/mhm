@@ -35,9 +35,9 @@ export async function crc32Async(b: Uint8Array, pause: () => Promise<void>): Pro
   return crc;
 }
 
-async function deflateAsync(b: Uint8Array, pause: () => Promise<void>): Promise<Uint8Array> {
+async function deflateAsync(b: Uint8Array, level: 1 | 6, pause: () => Promise<void>): Promise<Uint8Array> {
   const parts: Uint8Array[] = [];
-  const d = new Deflate({ level: 6 }, (chunk) => void parts.push(chunk));
+  const d = new Deflate({ level }, (chunk) => void parts.push(chunk));
   for (let i = 0; i < b.length; i += SLICE) {
     if (i) await pause();
     d.push(b.subarray(i, i + SLICE), i + SLICE >= b.length);
@@ -68,7 +68,11 @@ export class ZipWriter {
   private size = 0;
   private names = new Set<string>();
 
-  constructor(private sink?: (bytes: Uint8Array) => void) {}
+  /** `level` 1 packs text in two thirds of the time, for a file about a twentieth bigger. */
+  constructor(
+    private sink?: (bytes: Uint8Array) => void,
+    private level: 1 | 6 = 6,
+  ) {}
 
   /** Bytes written so far. */
   get length() {
@@ -84,14 +88,14 @@ export class ZipWriter {
   /** `store`: not compressed (an EPUB's mimetype; pictures, which are compressed already). */
   add(name: string, data: Uint8Array | string, store = false) {
     const raw = typeof data === 'string' ? strToU8(data) : data;
-    this.put(name, raw, store ? raw : deflateSync(raw, { level: 6 }), store, crc32(raw));
+    this.put(name, raw, store ? raw : deflateSync(raw, { level: this.level }), store, crc32(raw));
   }
 
   /** `add` for something that may be big: lets the screen draw meanwhile. */
   async addAsync(name: string, data: Uint8Array | string, store: boolean, pause: () => Promise<void>) {
     const raw = typeof data === 'string' ? strToU8(data) : data;
     const crc = await crc32Async(raw, pause);
-    this.put(name, raw, store || !raw.length ? raw : await deflateAsync(raw, pause), store || !raw.length, crc);
+    this.put(name, raw, store || !raw.length ? raw : await deflateAsync(raw, this.level, pause), store || !raw.length, crc);
   }
 
   private put(name: string, raw: Uint8Array, packed: Uint8Array, store: boolean, crc: number) {

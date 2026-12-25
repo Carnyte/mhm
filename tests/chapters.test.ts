@@ -71,6 +71,18 @@ describe('chapter loader', () => {
     expect(mockStore.get('ffn:7#4')).toBe('<p>Chapter 4 of 7</p>');
   });
 
+  it('hands a chapter fetched ahead to the reader once, while it’s new', async () => {
+    chapters.prefetchChapter('ffn:7', 4);
+    await flush();
+    expect(chapters.takePrefetched('ffn:7', 3)).toBeUndefined();
+    expect(chapters.takePrefetched('ffn:7', 4)).toMatchObject({ number: 4, html: '<p>Chapter 4 of 7</p>', story: { chapters: 4 } });
+    expect(chapters.takePrefetched('ffn:7', 4)).toBeUndefined();
+    mockStore.clear();
+    chapters.prefetchChapter('ffn:7', 4);
+    await flush();
+    expect(chapters.takePrefetched('ffn:7', 4, Date.now() + 31 * 60_000)).toBeUndefined();
+  });
+
   it('fetches the story page (chapter 1) for its metadata', async () => {
     const info = await chapters.fetchStory('ffn:7', { quiet: true });
     expect(info).toMatchObject({ key: 'ffn:7', title: 'Story', chapterList: [{ number: 1, title: 'Part 1' }, { number: 2 }, { number: 3 }, { number: 4 }] });

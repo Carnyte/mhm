@@ -1,8 +1,9 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, usePathname } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import { useEffect } from 'react';
 import type { ColorValue } from 'react-native';
+import { guarded } from '../../components/ScreenGuard';
 import { useMiniPlayerInset } from '../../components/miniPlayerLayout';
 import { useLibrary, newChapterCount } from '../../state/library';
 import { useLook } from '../../state/settings';
@@ -49,6 +50,7 @@ export default function TabsLayout() {
   };
   return (
     <Tabs
+      screenLayout={guarded}
       screenOptions={{
         // Kindle-style: the current tab in ink, the others in ink-2.
         tabBarActiveTintColor: c.look === 'kindle' ? c.text : c.accent,

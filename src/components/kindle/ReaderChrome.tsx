@@ -5,7 +5,7 @@
 // place in the story. The Aa sheet holds page colour, size, font and paging, with every other
 // option one tap further in (the classic reader settings panel).
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

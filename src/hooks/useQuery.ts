@@ -10,6 +10,15 @@ interface Entry<T> {
 }
 
 const cache = new Map<string, Entry<unknown>>();
+/** Pages remembered; screens keep what they show themselves, so an old one is only asked for again. */
+export const MAX_CACHED = 60;
+
+function remember(key: string, data: unknown) {
+  cache.delete(key);
+  cache.set(key, { data, at: Date.now() });
+  if (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value!);
+}
+
 const inflight = new Map<string, Promise<unknown>>();
 
 export function invalidate(prefix: string) {
@@ -77,7 +86,7 @@ export function useQuery<T>(key: string | null, fetcher: () => Promise<T>, opts:
       }
       try {
         const d = await p;
-        cache.set(key, { data: d, at: Date.now() });
+        remember(key, d);
         if (keyRef.current === key) setState({ key, data: d, error: undefined, loading: false });
       } catch (e) {
         if (keyRef.current === key) setState((s) => ({ ...s, key, error: e as Error, loading: false }));
@@ -100,7 +109,7 @@ export function useQuery<T>(key: string | null, fetcher: () => Promise<T>, opts:
 
   const setData = useCallback(
     (d: T) => {
-      if (key) cache.set(key, { data: d, at: Date.now() });
+      if (key) remember(key, d);
       setState({ key, data: d, error: undefined, loading: false });
     },
     [key],

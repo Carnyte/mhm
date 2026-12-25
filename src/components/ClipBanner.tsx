@@ -2,7 +2,7 @@
 // "are you human" check): tapping it shows the job's page (src/net/ClipHost.tsx), where they deal
 // with it and tap Continue. Hidden while the page is open.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { clipEngine, clipJobsStore, clipRunStore, jobNeedingUser } from '../features/clipJobs';

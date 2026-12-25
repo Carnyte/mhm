@@ -12,7 +12,7 @@ import { usePaged } from '../../hooks/useQuery';
 import { setAuthorFlag, syncAuthors } from '../../state/library';
 import { useTheme } from '../../theme';
 import { errorMessage } from '../../utils/format';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 const TITLES: Record<AccountAuthorList, string> = { authorAlerts: 'Author alerts', favAuthors: 'Favorite authors' };
 

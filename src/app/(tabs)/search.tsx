@@ -3,7 +3,7 @@
 // exclusion and recent searches (as before). AO3: its work search form; results open on the AO3
 // works screen. All: the library and every site together (AllSearch). A pasted link opens in the app when its site is on; a bare number asks which site.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { Ao3SearchForm } from '../../components/ao3/Ao3SearchForm';
 import { AllSearch } from '../../components/AllSearch';

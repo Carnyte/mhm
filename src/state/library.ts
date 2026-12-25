@@ -361,7 +361,9 @@ export function upsertStory(src: AnyStory, patch: Partial<LibraryStory> = {}, op
     if (!prev && !opts.create) return st;
     const { source, remoteId } = splitKey(key);
     const defaults = { key, source, remoteId, stats: {}, genres: [] as string[], summary: '', inLibrary: false, addedAt: Date.now() };
-    const meta = metaFrom(src);
+    // A story that's only on this phone is what its record says: a screen still holding it as it was (the reader, while
+    // more of it is being clipped) must not take chapters away again. Changes come in `patch`.
+    const meta = prev && source === 'local' ? {} : metaFrom(src);
     // A title the site shortened (AO3's chapter menu) never replaces the full one stored.
     if (meta.chapterTitles && prev?.chapterTitles && isStoryMeta(src) && 'chapterList' in src) {
       meta.chapterTitles = withKnownTitles((src as StoryInfo).chapterList, prev).map((c) => c.title);
@@ -430,8 +432,8 @@ export function onChapterFinished(fn: Finished): () => void {
   return () => finished.delete(fn);
 }
 
-/** Called whenever a chapter is opened in the reader. */
-export function recordReading(src: AnyStory, chapter: number, progress: number) {
+/** Called whenever a chapter is opened in the reader, and as it's read. `seen`: how many chapters the reader showed the story to have. */
+export function recordReading(src: AnyStory, chapter: number, progress: number, seen = src.chapters) {
   const prev = libraryStore.get().stories[keyOf(src)];
   const read = new Set(prev?.readChapters ?? []);
   const first = progress > 0.97 && !read.has(chapter);
@@ -443,7 +445,7 @@ export function recordReading(src: AnyStory, chapter: number, progress: number) 
     lastProgress: progress,
     readChapters: [...read].sort((a, b) => a - b),
     chapterProgress,
-    knownChapters: Math.max(prev?.knownChapters ?? 0, src.chapters),
+    knownChapters: Math.max(prev?.knownChapters ?? 0, seen),
   };
   // An imported story exists only as imported: a reader still open on a deleted one never brings it back.
   const saved = upsertStory(src, patch, { create: splitKey(keyOf(src)).source !== 'local' });

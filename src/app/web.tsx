@@ -16,7 +16,7 @@
 // app in front (src/features/autoClip.ts); a banner shows how far it is, with Pause and Stop.
 // "What Clip sees" copies a report of how the page reads, without its text.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';

@@ -2,10 +2,10 @@
 // then rows of covers: New chapters, Clipping now, Recently added. Rows with nothing in them are
 // left out; an empty library shows a short welcome instead.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Animated, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as player from '../../audio/player';
 import { afterAdultGate } from '../../features/adultGate';
@@ -188,9 +188,17 @@ function RowHead({ title, link, onPress }: { title: string; link: string; onPres
 
 function Shelf({ items }: { items: { story: LibraryStory; line?: string; flag?: string }[] }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf}>
-      {items.map(({ story, line, flag }) => (
-        <Pressable key={story.key} onPress={() => openStory(story.key)} accessibilityRole="button" accessibilityLabel={line ? `${story.title}, ${line}` : story.title} style={styles.shelfItem}>
+    // A row can hold hundreds of stories with new chapters: only covers near the screen are drawn.
+    <FlatList
+      horizontal
+      data={items}
+      keyExtractor={(x) => x.story.key}
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.shelf}
+      initialNumToRender={5}
+      windowSize={5}
+      renderItem={({ item: { story, line, flag } }) => (
+        <Pressable onPress={() => openStory(story.key)} accessibilityRole="button" accessibilityLabel={line ? `${story.title}, ${line}` : story.title} style={styles.shelfItem}>
           <Cover path={story.coverUrl} storyKey={story.key} title={story.title} author={story.author?.name} width={SHELF_COVER} height={SHELF_COVER * 1.5} flag={flag} />
           <T size={13} weight="600" numberOfLines={2} style={{ lineHeight: 16 }}>
             {story.title}
@@ -201,8 +209,8 @@ function Shelf({ items }: { items: { story: LibraryStory; line?: string; flag?: 
             </T>
           )}
         </Pressable>
-      ))}
-    </ScrollView>
+      )}
+    />
   );
 }
 

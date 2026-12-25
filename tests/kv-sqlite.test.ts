@@ -79,6 +79,25 @@ describe('kv on SQLite', () => {
     expect(kv.prefixSync('story')).toEqual([{ key: 'ffn:2' }, 'no']);
   });
 
+  it('finds keys by their start through the index, and sizes without the text', async () => {
+    const { kv, chapterStore } = loadKv();
+    await kv.set('story:ffn:1', 1);
+    await kv.set('stats:2026-01-01', 2);
+    await chapterStore.put('local:a', 1, '<p>é</p>');
+    await chapterStore.put('local:a', 3, '<p>four</p>');
+    await chapterStore.put('local:b', 1, 'x');
+    await chapterStore.put('localx:c' as never, 1, 'x');
+    const asked: string[] = [];
+    const real = mockDb.getAllSync.bind(mockDb);
+    mockDb.getAllSync = ((sql: string, ...p: string[]) => (asked.push(sql), real(sql, ...p))) as never;
+    expect(kv.prefixSync('story:')).toEqual([1]);
+    const plan = real<{ detail: string }>(`EXPLAIN QUERY PLAN ${asked[0]}`, ...Array(asked[0].split('?').length - 1).fill('x'));
+    expect(plan[0].detail).toMatch(/^SEARCH kv USING INDEX/);
+    expect([...(await chapterStore.sizes('local:a'))]).toEqual([[1, 9], [3, 11]]);
+    expect(await chapterStore.sizeBytes('local:a')).toBe(20);
+    expect((await chapterStore.storyKeys('local:')).sort()).toEqual(['local:a', 'local:b']);
+  });
+
   it('skips a row whose value can’t be read and keeps the others', async () => {
     const { kv } = loadKv();
     await kv.set('story:ffn:1', { key: 'ffn:1' });
@@ -106,7 +125,7 @@ describe('chapterStore on SQLite', () => {
     expect(await chapterStore.get('ffn:7', 3)).toBeUndefined();
     expect(await chapterStore.get('ao3:7', 1)).toBe('<p>other site</p>');
     expect(await chapterStore.list('ffn:7')).toEqual([1, 2]);
-    expect(await chapterStore.sizeBytes('ffn:7')).toBe('<p>één</p>'.length + '<p>two</p>'.length);
+    expect(await chapterStore.sizeBytes('ffn:7')).toBe(Buffer.byteLength('<p>één</p><p>two</p>'));
     expect(mockDb.getFirstSync('SELECT remote_id FROM chapter_text WHERE story_key = ?', 'ao3:7')).toEqual({ remote_id: '250836176' });
     await chapterStore.remove('ffn:7');
     expect(await chapterStore.list('ffn:7')).toEqual([]);

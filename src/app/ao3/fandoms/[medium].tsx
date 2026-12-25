@@ -1,7 +1,7 @@
 // Every AO3 fandom of a medium ("TV Shows"), with a filter box, A–Z and sort. AO3 serves the
 // whole list as one big page, so it's kept for a week (src/sources/ao3/api.ts) and filtered here.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';

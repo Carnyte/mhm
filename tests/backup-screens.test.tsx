@@ -9,7 +9,7 @@ import { chapterRows, mem } from './helpers/memoryKv';
 jest.mock('expo-file-system', () => require('./helpers/fakeFs').fsModule());
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 jest.mock('../src/db/kv', () => require('./helpers/memoryKv').kvModule());
-jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@expo/vector-icons/Ionicons', () => () => null);
 jest.mock('../src/components/Sheet', () => ({ toast: jest.fn(), showActions: jest.fn() }));
 jest.mock('../src/components/ui', () => ({ ...jest.requireActual('../src/components/ui'), haptic: jest.fn() }));
 jest.mock('expo-keep-awake', () => ({ activateKeepAwakeAsync: jest.fn(async () => {}), deactivateKeepAwake: jest.fn() }));

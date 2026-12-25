@@ -34,7 +34,7 @@ import {
 import { settingsStore } from '../state/settings';
 import { announceRemap } from './chapterIds';
 import { fetchStory } from './chapters';
-import { fineKey } from './clipCheck';
+import { checkedKey, fineKey } from './clipCheck';
 import { dropStaged, importDirPath, removeImportFiles, removeStoryFiles, storyFileRef, swapInStaged, writeBookFiles, writing } from './importFiles';
 
 /** The picked or opened file a book was read from. */
@@ -443,6 +443,7 @@ export async function deleteImportedStory(key: StoryKey) {
   removeStory(key);
   await chapterStore.remove(key);
   await kv.delete(fineKey(key)).catch(() => {});
+  await kv.delete(checkedKey(key)).catch(() => {});
   removeImportFiles(key);
   invalidate(`story:${key}`);
 }

@@ -4,7 +4,7 @@
 // description folded to four lines, Contents in a sheet and Details as a two-column list. The
 // screen (src/app/story/[id].tsx) keeps loading, the adult gate and the header buttons.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';

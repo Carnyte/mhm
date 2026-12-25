@@ -1,7 +1,7 @@
 // Audiobook player: the story read aloud with the device's voices. Keeps playing in the background
 // and on the lock screen; the mini player brings you back here.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import Slider from '@react-native-community/slider';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';

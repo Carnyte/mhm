@@ -18,7 +18,7 @@ jest.mock('react-native-webview', () => {
   });
   return { WebView };
 });
-jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@expo/vector-icons/Ionicons', () => () => null);
 jest.mock('../src/components/Sheet', () => ({ toast: jest.fn(), showActions: jest.fn() }));
 jest.mock('../src/features/actions', () => ({ openLinkHit: jest.fn() }));
 const mockParams: { current: Record<string, string> } = { current: {} };

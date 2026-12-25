@@ -1,7 +1,7 @@
 // A clipped story looking over its own chapters: the pure check (src/features/clipCheck.ts), then with the real story
 // storage and job engine: told at the end of a job, gone once the user says it's fine, forgotten with the story.
 
-import { mem } from './helpers/memoryKv';
+import { chapterRows, mem } from './helpers/memoryKv';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 jest.mock('expo-file-system', () => require('./helpers/fakeFs').fsModule());
@@ -106,6 +106,24 @@ describe('in the app', () => {
     expect([...mem.keys()].some((k) => k.startsWith('clipFine:'))).toBe(true);
     await deleteImportedStory(key);
     expect([...mem.keys()].some((k) => k.startsWith('clipFine:'))).toBe(false);
+  });
+
+  it('reads a story that hasn’t changed once only, also after a restart', async () => {
+    const key = await commitClip(book(chapter(1)), { url: url(1) });
+    await appendClip(key, book(chapter(2)), url(2));
+    await appendClip(key, book(chapter(4)), url(4));
+    expect((await clipDoubts(key)).map((d) => d.kind)).toEqual(['gap']);
+    // What's stored is all a new start has: with the text gone, reading it again would say "empty".
+    const kept = new Map(chapterRows);
+    for (const n of [1, 2, 4]) chapterRows.delete(`${key}#${n}`);
+    chapterRows.delete(`${key}#3`);
+    expect((await clipDoubts(key)).map((d) => d.kind)).toEqual(['gap']);
+    for (const [k, v] of kept) chapterRows.set(k, v);
+    // Another chapter: looked over again.
+    await appendClip(key, book(chapter(9)), url(9));
+    expect((await clipDoubts(key)).map((d) => d.kind)).toEqual(['gap', 'gap']);
+    await deleteImportedStory(key);
+    expect([...mem.keys()].some((k) => k.startsWith('clipChecked:'))).toBe(false);
   });
 
   it('a background job ends with what it noticed', async () => {

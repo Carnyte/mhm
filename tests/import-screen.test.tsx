@@ -9,7 +9,7 @@ import { files, putFile, reset as resetFs } from './helpers/fakeFs';
 jest.mock('expo-file-system', () => require('./helpers/fakeFs').fsModule());
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 jest.mock('../src/db/kv', () => require('./helpers/memoryKv').kvModule());
-jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@expo/vector-icons/Ionicons', () => () => null);
 jest.mock('../src/audio/player', () => ({ stop: jest.fn(), forgetListenPosition: jest.fn(), start: jest.fn() }));
 jest.mock('../src/components/Sheet', () => ({ toast: jest.fn(), showActions: jest.fn() }));
 const mockParams: { current: Record<string, string> } = { current: {} };

@@ -1,7 +1,7 @@
 // AO3's Browse home: the 11 media as tiles (each opens its fandom list), the fandoms you pinned,
 // and AO3's most-used fandoms from /media (fetched once a week at most, only when this is shown).
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useQuery } from '../../hooks/useQuery';

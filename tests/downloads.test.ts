@@ -64,6 +64,17 @@ beforeEach(() => {
   libraryStore.set((s) => ({ ...s, stories: {} }));
 });
 
+it('asks only for the new chapter after an update check, which has just read the story’s page', async () => {
+  upsertStory(row as never, { downloaded: true });
+  for (const n of [1, 2, 3, 4]) chapterRows.set(`ffn:7#${n}`, { html: `<p>${n}</p>` });
+  const run = downloadStory(libraryStore.get().stories['ffn:7']!, { quiet: true, fresh: true });
+  await flush();
+  await answer();
+  await run;
+  expect(mockAsked).toEqual([5]);
+  expect(libraryStore.get().stories['ffn:7']!.downloadedChapters).toEqual([1, 2, 3, 4, 5]);
+});
+
 describe('cancelling a download', () => {
   it('stops a chapter-by-chapter download while a chapter is on its way', async () => {
     const run = downloadStory(row as never);

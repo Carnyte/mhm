@@ -6,7 +6,7 @@
 // site's Next) and "Next time, save without asking"; opened by "Clip the next chapters" (a new
 // story's first chapter, or a page with several chapters) its Save lets the run go on.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

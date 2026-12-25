@@ -1,7 +1,7 @@
 // Shown instead of the app when the storage upgrade failed. Nothing has been changed (the upgrade
 // is one transaction) and nothing is written until it succeeds, so the old library is safe.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';

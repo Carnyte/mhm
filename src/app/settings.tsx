@@ -3,7 +3,7 @@
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import * as DocumentPicker from 'expo-document-picker';
-import { router, Stack } from 'expo-router';
+import { router, Stack, useIsFocused } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Platform, ScrollView, Switch, View } from 'react-native';
 import { ReaderSettingsPanel } from '../components/ReaderSettingsPanel';
@@ -33,7 +33,7 @@ export default function SettingsScreen() {
   const s = useSettings();
   const look = lookOf(s);
   const clip = clipSettings(s);
-  const status = useBridgeStatus();
+  const status = useBridgeStatus(useIsFocused());
   const session = useSession();
   const storyCount = useLibrary((x) => Object.keys(x.stories).length);
   const imported = useLibrary((x) => Object.values(x.stories).filter((st) => st.source === 'local').map((st) => st.key));

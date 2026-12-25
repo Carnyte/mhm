@@ -1,7 +1,7 @@
 // Updates: library stories with new chapters, under the day each was updated on its site; manual /
 // automatic checks.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, SectionList, StyleSheet, View } from 'react-native';

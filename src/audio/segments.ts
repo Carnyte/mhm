@@ -77,8 +77,9 @@ function clean(s: string): string {
 
 /** Separator lines like "* * *", "~~~~" or "-o-o-" aren't worth reading aloud. */
 export function isSpeakable(s: string): boolean {
-  const letters = s.match(/[A-Za-z0-9\u00C0-\u024F\u0370-\u1FFF\u3040-\uFFEF]/g)?.length ?? 0;
-  if (!letters) return false;
+  if (!/[A-Za-z0-9\u00C0-\u024F\u0370-\u1FFF\u3040-\uFFEF]/.test(s)) return false;
+  // What follows is about short lines only.
+  if (s.length > 24) return true;
   // A single letter repeated with separators between ("-x-x-x-", "~o~o~") is decoration, but
   // short dialogue like "I-I...", "Mm." or "Zzz…" has quotes or sentence punctuation.
   if (s.length <= 24 && !/["“”'‘’.!?…]/.test(s) && /[^A-Za-z\s]/.test(s)) {
@@ -236,7 +237,19 @@ function dropUnsafe(parent: ParentNode) {
   for (const c of parent.children) if (isTag(c)) dropUnsafe(c);
 }
 
+/** The chapters done last: the reader and the audiobook ask for the same one, and turning back asks again. Not to be changed by who gets them. */
+const recent: { html: string; out: SegmentedChapter }[] = [];
+
 export function segmentChapter(html: string): SegmentedChapter {
+  const hit = recent.find((r) => r.html === html);
+  if (hit) return hit.out;
+  const out = segment(html);
+  recent.unshift({ html, out });
+  if (recent.length > 2) recent.pop();
+  return out;
+}
+
+function segment(html: string): SegmentedChapter {
   const doc = parseDocument(html ?? '', { decodeEntities: true, lowerCaseAttributeNames: true });
   const segments: Segment[] = [];
   let block = 0;
@@ -248,8 +261,9 @@ export function segmentChapter(html: string): SegmentedChapter {
 
   const addBlock = (text: string): number | null => {
     const raw = clean(text);
-    if (raw && !isSpeakable(raw) && !WORDLESS_REPLY.test(raw)) sceneBreak = true;
-    const t = raw && isSpeakable(raw) ? speechText(raw) : '';
+    const speakable = !!raw && isSpeakable(raw);
+    if (raw && !speakable && !WORDLESS_REPLY.test(raw)) sceneBreak = true;
+    const t = speakable ? speechText(raw) : '';
     if (!t) return null;
     const b = block++;
     const breakBefore: SegmentBreak = !segments.length ? 'none' : sceneBreak ? 'scene' : 'paragraph';

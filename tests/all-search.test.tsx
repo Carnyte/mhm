@@ -6,7 +6,7 @@
 jest.mock('../src/db/kv', () => require('./helpers/memoryKv').kvModule());
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 jest.mock('../src/net/http', () => require('./helpers/fakeAo3').httpModule());
-jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@expo/vector-icons/Ionicons', () => () => null);
 jest.mock('../src/audio/player', () => ({ stop: jest.fn(), forgetListenPosition: jest.fn(), start: jest.fn() }));
 jest.mock('../src/components/Sheet', () => ({ toast: jest.fn(), showActions: jest.fn(), pickOption: jest.fn() }));
 jest.mock('../src/net/images', () => ({ useImage: () => null }));

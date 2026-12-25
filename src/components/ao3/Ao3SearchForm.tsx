@@ -3,7 +3,7 @@
 // letters), characters, relationships, additional tags, rating, warnings, categories, complete,
 // crossovers, single chapter, length, language and sort. Results open on the AO3 works screen.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { fetchFandomSuggestions } from '../../sources/ao3/api';

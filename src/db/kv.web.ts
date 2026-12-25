@@ -225,6 +225,9 @@ export const chapterStore = {
     if (!kv.writable) return;
     for (const k of keys()) if (k.startsWith(CH) && !(keep && k.startsWith(CH + keep))) remove(k);
   },
+  async sizes(key: StoryKey): Promise<Map<number, number>> {
+    return new Map((await chapterStore.list(key)).map((n) => [n, read(chKey(key, n))?.length ?? 0]));
+  },
   async sizeBytes(key?: StoryKey) {
     migrate();
     const pre = key ? `${CH}${key}:` : CH;

@@ -99,6 +99,12 @@ function open(): SQLiteDatabase {
   return db;
 }
 
+/**
+ * The keys starting with `prefix`, as a range: SQLite finds its ends in the key's index. LIKE … ESCAPE can't use the
+ * index and reads the whole table.
+ */
+const range = (prefix: string): [string, string] => [prefix, prefix.slice(0, -1) + String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1)];
+
 const like = (prefix: string) => prefix.replace(/[%_\\]/g, '\\$&') + '%';
 
 /** One stored row, or nothing when its value is damaged: one bad row never hides the others. */
@@ -126,7 +132,7 @@ export const kv = {
   /** [key, value] pairs whose key starts with `prefix`, in key order (a row that can't be read is left out). */
   entriesSync<T>(prefix: string): [string, T][] {
     return open()
-      .getAllSync<{ key: string; value: string }>('SELECT key, value FROM kv WHERE key LIKE ? ESCAPE ? ORDER BY key', like(prefix), '\\')
+      .getAllSync<{ key: string; value: string }>('SELECT key, value FROM kv WHERE key >= ? AND key < ? ORDER BY key', ...range(prefix))
       .flatMap((r) => readRow<T>(r.key, r.value));
   },
   async set(key: string, value: unknown): Promise<void> {
@@ -139,7 +145,7 @@ export const kv = {
   },
   async deletePrefix(prefix: string): Promise<void> {
     if (!kv.writable) return;
-    await open().runAsync('DELETE FROM kv WHERE key LIKE ? ESCAPE ?', like(prefix), '\\');
+    await open().runAsync('DELETE FROM kv WHERE key >= ? AND key < ?', ...range(prefix));
   },
 };
 
@@ -249,7 +255,7 @@ export const chapterStore = {
   },
   /** Story keys with saved chapters, among those starting with `prefix` ('local:'). */
   async storyKeys(prefix: string): Promise<StoryKey[]> {
-    const rows = await open().getAllAsync<{ story_key: string }>('SELECT DISTINCT story_key FROM chapter_text WHERE story_key LIKE ? ESCAPE ?', like(prefix), '\\');
+    const rows = await open().getAllAsync<{ story_key: string }>('SELECT DISTINCT story_key FROM chapter_text WHERE story_key >= ? AND story_key < ?', ...range(prefix));
     return rows.map((r) => r.story_key as StoryKey);
   },
   /**
@@ -268,10 +274,10 @@ export const chapterStore = {
     );
     return rows.map((r) => ({ key: r.story_key as StoryKey, number: r.number, html: r.html }));
   },
-  /** Drops replacements that never finished (the app was closed mid-import). */
+  /** Drops replacements that never finished (the app was closed mid-import). The keys are looked for in the index: at every launch, reading all the text is too much. */
   async removeStaging(): Promise<void> {
     if (!kv.writable) return;
-    await open().runAsync("DELETE FROM chapter_text WHERE story_key LIKE '%#staging'");
+    await open().runAsync("DELETE FROM chapter_text WHERE story_key IN (SELECT DISTINCT story_key FROM chapter_text WHERE story_key LIKE '%#staging')");
   },
   async list(key: StoryKey): Promise<number[]> {
     const rows = await open().getAllAsync<{ number: number }>('SELECT number FROM chapter_text WHERE story_key = ? ORDER BY number', key);
@@ -287,10 +293,16 @@ export const chapterStore = {
     if (keep) await open().runAsync('DELETE FROM chapter_text WHERE story_key NOT LIKE ? ESCAPE ?', like(keep), '\\');
     else await open().runAsync('DELETE FROM chapter_text');
   },
+  /** Bytes of each saved chapter, by number: tells which changed without reading their text. */
+  async sizes(key: StoryKey): Promise<Map<number, number>> {
+    const rows = await open().getAllAsync<{ number: number; n: number }>('SELECT number, OCTET_LENGTH(html) AS n FROM chapter_text WHERE story_key = ?', key);
+    return new Map(rows.map((r) => [r.number, r.n]));
+  },
+  /** OCTET_LENGTH knows the size from the row's header; LENGTH reads every page of every chapter. */
   async sizeBytes(key?: StoryKey): Promise<number> {
     const row = key
-      ? await open().getFirstAsync<{ n: number }>('SELECT COALESCE(SUM(LENGTH(html)),0) AS n FROM chapter_text WHERE story_key = ?', key)
-      : await open().getFirstAsync<{ n: number }>('SELECT COALESCE(SUM(LENGTH(html)),0) AS n FROM chapter_text');
+      ? await open().getFirstAsync<{ n: number }>('SELECT COALESCE(SUM(OCTET_LENGTH(html)),0) AS n FROM chapter_text WHERE story_key = ?', key)
+      : await open().getFirstAsync<{ n: number }>('SELECT COALESCE(SUM(OCTET_LENGTH(html)),0) AS n FROM chapter_text');
     return row?.n ?? 0;
   },
   /**

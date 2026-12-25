@@ -90,7 +90,38 @@ class Bridge {
   userAgent?: string;
   private mobileRedirects: number[] = [];
 
+  /** Whether its browser is to be there at all (BridgeHost): it takes a whole web page's memory, so not before it's needed. */
+  get wanted(): boolean {
+    return this.browser > 0;
+  }
+  /** Which browser it is: 0 for none, a new number for each, so one asked for right after rest() is never taken for the one that went. */
+  browser = 0;
+  private browsers = 0;
+  private wantedListeners = new Set<Listener>();
+
   // --- wiring --------------------------------------------------------------
+
+  /** Brings the hidden browser up. Every request does; screens that only show its state call this. */
+  want() {
+    if (this.wanted) return;
+    this.browser = ++this.browsers;
+    this.wantedListeners.forEach((l) => l());
+    this.emit();
+  }
+
+  /** `fn` hears when the browser is wanted, or not any more. */
+  onWanted = (fn: Listener): (() => void) => {
+    this.wantedListeners.add(fn);
+    return () => this.wantedListeners.delete(fn);
+  };
+
+  /** iOS is short of memory: the browser goes, unless it's in use, until the next request. The login (cookies) stays known. */
+  rest() {
+    if (!this.wanted || this.busy || this.status !== 'ready') return;
+    this.browser = 0;
+    this.onPageGone();
+    this.wantedListeners.forEach((l) => l());
+  }
 
   attach(t: Transport) {
     this.transport = t;
@@ -270,6 +301,7 @@ class Bridge {
 
   /** Bring the bridge page up so the user can tick "Verify you are human". */
   showVerification() {
+    this.want();
     this.setStatus('needs-user');
     this.transport?.setVisible(true);
   }
@@ -285,6 +317,7 @@ class Bridge {
   }
 
   reload() {
+    this.want();
     this.pageReady = false;
     this.reloading = true;
     this.lastReload = Date.now();
@@ -358,6 +391,7 @@ class Bridge {
       opts.signal?.addEventListener('abort', () => this.fail(id, new BridgeError('Cancelled', 'cancelled')));
       this.pending.set(id, p);
       this.queue.push(id);
+      this.want();
       this.flush();
     });
   }
@@ -437,6 +471,7 @@ class Bridge {
   /** Waits until the bridge page is up (or times out). */
   waitReady(timeout = 20000): Promise<boolean> {
     if (this.pageReady && this.status === 'ready') return Promise.resolve(true);
+    this.want();
     return new Promise((resolve) => {
       const t = setTimeout(() => {
         unsub();

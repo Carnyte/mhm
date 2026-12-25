@@ -2,7 +2,7 @@
 // downloads, imported files, collections, authors — with sort and filters. The + button adds
 // stories: import files, or open a link.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';

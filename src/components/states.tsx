@@ -1,7 +1,7 @@
 // Loading / error / empty states, with the right recovery action for each error type, in the
 // words of the site the error came from.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';

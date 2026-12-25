@@ -1,7 +1,7 @@
 // Reader settings sheet (themes, fonts, spacing, layout, brightness, read-aloud voice).
 // Used inside the reader and from Settings.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import Slider from '@react-native-community/slider';
 import { useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';

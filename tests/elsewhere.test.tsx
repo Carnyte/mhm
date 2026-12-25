@@ -8,7 +8,7 @@ jest.mock('../src/db/kv', () => require('./helpers/memoryKv').kvModule());
 jest.mock('../src/net/http', () => require('./helpers/fakeAo3').httpModule());
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 jest.mock('expo-file-system', () => require('./helpers/fakeFs').fsModule());
-jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@expo/vector-icons/Ionicons', () => () => null);
 const mockListen = jest.fn();
 jest.mock('../src/audio/player', () => ({ stop: jest.fn(), forgetListenPosition: jest.fn(), start: jest.fn(), copyListenPosition: (...a: unknown[]) => mockListen(...a) }));
 jest.mock('../src/components/Sheet', () => ({ toast: jest.fn(), showActions: jest.fn(), pickOption: jest.fn() }));

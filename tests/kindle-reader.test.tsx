@@ -21,7 +21,7 @@ jest.mock('../src/components/ReaderWebView', () => {
 jest.mock('expo-file-system', () => require('./helpers/fakeFs').fsModule());
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 jest.mock('../src/db/kv', () => require('./helpers/memoryKv').kvModule());
-jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@expo/vector-icons/Ionicons', () => () => null);
 jest.mock('@react-native-community/slider', () => () => null);
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('expo-keep-awake', () => ({ activateKeepAwakeAsync: jest.fn(async () => {}), deactivateKeepAwake: jest.fn() }));
@@ -38,11 +38,21 @@ jest.mock('../src/audio/player', () => ({
   usePlayer: (sel: (p: unknown) => unknown) => sel({ status: 'idle', segments: [], index: 0, chapter: 1 }),
 }));
 jest.mock('../src/components/Sheet', () => ({ toast: jest.fn(), showActions: jest.fn(), pickOption: jest.fn() }));
+const mockBlur: { now?: () => void } = {};
 const mockParams: { current: Record<string, string> } = { current: {} };
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn(), canGoBack: jest.fn(() => true) },
   Stack: { Screen: () => null },
   useLocalSearchParams: () => mockParams.current,
+  // In front until it's taken down, or `mockBlur` says another screen came over it.
+  useFocusEffect: (fn: () => void | (() => void)) => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports, react-hooks/rules-of-hooks, react-hooks/exhaustive-deps
+    require('react').useEffect(() => {
+      const off = fn();
+      mockBlur.now = () => off?.();
+      return () => off?.();
+    }, [fn]);
+  },
   usePathname: () => '/read',
 }));
 

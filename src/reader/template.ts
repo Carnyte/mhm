@@ -294,8 +294,12 @@ const READER_JS = String.raw`
   function settleTo(f){held=f;keep=true;try{goFraction(f);}finally{keep=false;}}
   /** The layout changed under the reader (not a page turn): back to the same words. */
   function relayout(){if(!paged||drag||restoring)return;if(pageCount()!==laidOut){settleTo(held);}}
-  var timer=0;
-  function onScroll(){if(restoring||paged)return;clearTimeout(timer);timer=setTimeout(report,120);}
+  var timer=0,said=0;
+  function onScroll(){
+    if(restoring||paged)return;clearTimeout(timer);timer=setTimeout(report,120);
+    // Auto-scroll never pauses for that timer: the place is said once a second.
+    if(speed&&Date.now()-said>=1000){said=Date.now();report();}
+  }
   window.addEventListener('scroll',onScroll,{passive:true});
   // Rotation: iOS sends several resizes while the layout changes. The kept place is shown at
   // once, and again once things have settled; nothing is measured from the layout until then.

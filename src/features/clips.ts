@@ -20,7 +20,7 @@ import type { ChapterRemap } from '../sources/remap';
 import { remapStoryState } from '../sources/remap';
 import { libraryStore, patchStory, remapStoryBookmarks, type ClipInfo, type LibraryStory } from '../state/library';
 import { announceRemap } from './chapterIds';
-import { chapterPrint, checkChapters, doubtReport, fineKey, type ChapterPrint, type Doubt } from './clipCheck';
+import { CHECK_VERSION, chapterPrint, checkChapters, checkedKey, doubtReport, fineKey, storyPrint, type ChapterPrint, type Checked, type Doubt } from './clipCheck';
 import { writing } from './importFiles';
 import { commitImport, contentHash } from './imports';
 
@@ -239,25 +239,41 @@ const MAX_PRINTS = 5000;
 async function chapterPrints(key: StoryKey): Promise<ChapterPrint[]> {
   const out: ChapterPrint[] = [];
   const count = libraryStore.get().stories[key]?.chapters ?? 0;
+  const sizes = await chapterStore.sizes(key);
+  let read = 0;
   for (let n = 1; n <= count; n++) {
-    const html = (await chapterStore.get(key, n)) ?? '';
+    const size = sizes.get(n) ?? 0;
     const title = libraryStore.get().stories[key]?.chapterTitles?.[n - 1] ?? `Chapter ${n}`;
     const had = prints.get(`${key}#${n}`);
-    const print = had?.size === html.length && had.print.title === title ? had.print : chapterPrint(title, html);
+    if (had?.size === size && had.print.title === title) {
+      out.push(had.print);
+      continue;
+    }
+    const print = chapterPrint(title, (await chapterStore.get(key, n)) ?? '');
     if (prints.size >= MAX_PRINTS) prints.clear();
-    prints.set(`${key}#${n}`, { size: html.length, print });
+    prints.set(`${key}#${n}`, { size, print });
     out.push(print);
     // Long stories: the screen comes first.
-    if (n % 10 === 0) await new Promise((r) => setTimeout(r, 0));
+    if (++read % 5 === 0) await new Promise((r) => setTimeout(r, 0));
   }
   return out;
 }
 
 /** What looks odd about a clipped story's chapters (src/features/clipCheck.ts), without what the user said is fine. */
 export async function clipDoubts(key: StoryKey): Promise<Doubt[]> {
-  if (!isClipped(libraryStore.get().stories[key])) return [];
+  const story = libraryStore.get().stories[key];
+  if (!isClipped(story)) return [];
+  const of = storyPrint(story);
+  const had = kv.getSync<Checked>(checkedKey(key));
+  let doubts = had?.v === CHECK_VERSION && had.of === of ? had.doubts : undefined;
+  if (!doubts) {
+    doubts = checkChapters(await chapterPrints(key));
+    const now = libraryStore.get().stories[key];
+    // Not when chapters came or the story went meanwhile.
+    if (now && storyPrint(now) === of) await kv.set(checkedKey(key), { v: CHECK_VERSION, of, doubts } satisfies Checked).catch(() => {});
+  }
   const fine = new Set(kv.getSync<string[]>(fineKey(key)) ?? []);
-  return checkChapters(await chapterPrints(key)).filter((d) => !fine.has(d.id));
+  return doubts.filter((d) => !fine.has(d.id));
 }
 
 /** The user looked: these don't come up again (the same doubt about other text does). */

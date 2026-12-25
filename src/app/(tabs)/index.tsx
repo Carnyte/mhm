@@ -1,7 +1,7 @@
 // Browse: "Continue reading" across sites, then the chosen site's Browse home (FanFiction.net's
 // categories, AO3's media). The site chips only appear when more than one site is on.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Ao3BrowseHome } from '../../components/ao3/Ao3BrowseHome';

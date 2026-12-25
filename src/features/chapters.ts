@@ -105,6 +105,19 @@ export async function loadChapter(key: StoryKey, chapter: number): Promise<Loade
   return { html, story: c.story, offline: false };
 }
 
+/** The chapters fetched ahead last, as the site sent them, for a site whose saved copies aren't shown again (FanFiction.net). */
+const ahead = new Map<string, { at: number; content: ChapterContent }>();
+const AHEAD_MS = 30 * 60_000;
+const MAX_AHEAD = 2;
+
+/** A chapter fetched ahead within the last half hour, once: the reader opens it without asking the site a second time. */
+export function takePrefetched(key: StoryKey, chapter: number, now = Date.now()): ChapterContent | undefined {
+  const id = `${key}:${chapter}`;
+  const had = ahead.get(id);
+  ahead.delete(id);
+  return had && now - had.at < AHEAD_MS && had.content.html ? had.content : undefined;
+}
+
 /**
  * Fetches and saves a chapter in the background unless it's saved already, so it opens instantly.
  * For a site whose saved chapters the reader shows again (AO3), "saved" means a copy the reader
@@ -116,6 +129,10 @@ export function prefetchChapter(key: StoryKey, chapter: number) {
       if (have) return;
       return fetchChapter(key, chapter, { quiet: true, priority: 'background' }).then((c) => {
         const html = renderChapter(c);
+        if (html && !sourceOf(key).stableText) {
+          ahead.set(`${key}:${chapter}`, { at: Date.now(), content: c });
+          if (ahead.size > MAX_AHEAD) ahead.delete(ahead.keys().next().value!);
+        }
         if (html) return saveChapter(key, chapter, html, c.remoteId);
       });
     })

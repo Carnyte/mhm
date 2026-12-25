@@ -2,7 +2,7 @@
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 jest.mock('../src/db/kv', () => require('./helpers/memoryKv').kvModule());
-jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@expo/vector-icons/Ionicons', () => () => null);
 jest.mock('../src/audio/player', () => ({ stop: jest.fn(), forgetListenPosition: jest.fn(), start: jest.fn() }));
 jest.mock('../src/features/updates', () => ({ checkForUpdates: jest.fn(), storiesToCheck: () => [], useCheckState: () => ({ running: false, done: 0, total: 0 }) }));
 jest.mock('../src/components/StoryCard', () => {

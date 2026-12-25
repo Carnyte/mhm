@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useImage } from '../net/images';
 import { sourceOfKey, type StoryKey } from '../sources/keys';

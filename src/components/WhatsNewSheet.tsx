@@ -6,7 +6,7 @@
 // was "Clip this page" for any website; version 1 was AO3, switched on for everyone, so its part
 // says what that means, offers the switch right there and points to Settings → Sources.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { Modal, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

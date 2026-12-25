@@ -4,7 +4,7 @@
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { agreeToAdult, alwaysShowAdult, needsAdultGate, type GatedStory } from '../../features/adultGate';
 import { useLibraryStory } from '../../state/library';
 import { useSettings } from '../../state/settings';

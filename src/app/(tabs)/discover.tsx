@@ -1,7 +1,7 @@
 // Discover (Kindle-style look, docs/ui_rules.md): search across the sites (today's search screen
 // behind the field), each site's catalogue, and "Clip a whole story" for any other website.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

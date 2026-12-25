@@ -19,7 +19,7 @@ jest.mock('../src/components/ReaderWebView', () => {
 jest.mock('expo-file-system', () => require('./helpers/fakeFs').fsModule());
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 jest.mock('../src/db/kv', () => require('./helpers/memoryKv').kvModule());
-jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@expo/vector-icons/Ionicons', () => () => null);
 jest.mock('@react-native-community/slider', () => () => null);
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('expo-keep-awake', () => ({ activateKeepAwakeAsync: jest.fn(async () => {}), deactivateKeepAwake: jest.fn() }));
@@ -36,11 +36,21 @@ jest.mock('../src/audio/player', () => ({
   usePlayer: (sel: (p: unknown) => unknown) => sel({ status: 'idle', segments: [], index: 0, chapter: 1 }),
 }));
 jest.mock('../src/components/Sheet', () => ({ toast: jest.fn(), showActions: jest.fn(), pickOption: jest.fn() }));
+const mockBlur: { now?: () => void } = {};
 const mockParams: { current: Record<string, string> } = { current: {} };
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn(), canGoBack: jest.fn(() => true) },
   Stack: { Screen: () => null },
   useLocalSearchParams: () => mockParams.current,
+  // In front until it's taken down, or `mockBlur` says another screen came over it.
+  useFocusEffect: (fn: () => void | (() => void)) => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports, react-hooks/rules-of-hooks, react-hooks/exhaustive-deps
+    require('react').useEffect(() => {
+      const off = fn();
+      mockBlur.now = () => off?.();
+      return () => off?.();
+    }, [fn]);
+  },
   usePathname: () => '/read',
 }));
 
@@ -53,7 +63,10 @@ jest.mock('../src/ffn/api', () => ({
 
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import ReaderScreen from '../src/app/read/[id]';
-import { libraryStore, upsertStory } from '../src/state/library';
+import { takePrefetched } from '../src/features/chapters';
+import { appendClip, commitClip } from '../src/features/clips';
+import type { ImportedBook } from '../src/import/types';
+import { libraryStore, patchStory, recordReading, upsertStory } from '../src/state/library';
 import { noteSkin, setSkinOn } from '../src/sources/ao3/skins';
 import { clearStats, statsStore } from '../src/state/stats';
 import { DEFAULT_READER, updateSettings, updateSource } from '../src/state/settings';
@@ -96,6 +109,8 @@ const open = async (ch: string) => {
 beforeEach(() => {
   mem.clear();
   chapterRows.clear();
+  // What the test before fetched ahead.
+  for (const n of [1, 2, 3, 4]) takePrefetched(KEY, n);
   mockWeb.props = null;
   updateSettings({ look: 'kindle', reader: { ...DEFAULT_READER } });
   libraryStore.set({ stories: {}, bookmarks: [], collections: [], authors: {}, drafts: [], searches: [] });
@@ -202,5 +217,60 @@ describe('switching the creator’s style on while reading (AO3)', () => {
     expect(mockWeb.props!.source.html).toContain('"progress":0.42');
     act(() => tree.unmount());
     expect(libraryStore.get().stories['ao3:5']).toMatchObject({ lastProgress: 0.42 });
+  });
+});
+
+describe('a story that changes while it’s being read', () => {
+  const book = (n: number): ImportedBook => ({ kind: 'html', generator: 'clip', title: 'Tale', authors: [], words: 5, chapters: [{ title: `Chapter ${n}`, html: `<p>text of ${n}</p>`, words: 5 }], images: [], warnings: [] });
+  const url = (n: number) => `https://x.example/${n}`;
+
+  it('keeps every chapter clipped meanwhile: the reader never puts the record back to what it was', async () => {
+    const key = await commitClip(book(1), { url: url(1) });
+    mockParams.current = { id: key, ch: '1' };
+    await act(async () => {
+      tree = create(<ReaderScreen />);
+    });
+    await settle();
+    await act(async () => void (await appendClip(key, book(2), url(2))));
+    post({ type: 'progress', p: 0.3, page: null });
+    act(() => mockBlur.now!());
+    post({ type: 'progress', p: 0.99, page: null });
+    await act(async () => void (await appendClip(key, book(3), url(3))));
+    act(() => tree.unmount());
+    expect(libraryStore.get().stories[key]).toMatchObject({ chapters: 3, chapterTitles: ['Chapter 1', 'Chapter 2', 'Chapter 3'], chapterProgress: { 1: 0.99 } });
+    expect([1, 2, 3].map((n) => chapterRows.get(`${key}#${n}`)?.html)).toEqual(['<p>text of 1</p>', '<p>text of 2</p>', '<p>text of 3</p>']);
+  });
+
+  it('no screen’s older copy takes chapters away from a story that’s only on the phone', async () => {
+    const key = await commitClip(book(1), { url: url(1) });
+    const old = libraryStore.get().stories[key]!;
+    await appendClip(key, book(2), url(2));
+    recordReading(old, 1, 0.5);
+    upsertStory(old, { followed: true });
+    expect(libraryStore.get().stories[key]).toMatchObject({ chapters: 2, lastProgress: 0.5, followed: true });
+  });
+
+  it('a chapter fetched ahead doesn’t take back what an update check found since', async () => {
+    mockSite.answer = (id, ch) => Promise.resolve(page(id, ch));
+    await open('3');
+    act(() => patchStory(KEY, { chapters: 5, chapterTitles: ['1', '2', '3', '4', '5'].map((n) => `Part ${n}`) }));
+    post({ type: 'next' });
+    await settle();
+    expect(mockWeb.props!.source.html).toContain('Chapter 4 text');
+    expect(mockWeb.props!.source.html).toContain('id="next"');
+    post({ type: 'progress', p: 0.2, page: null });
+    act(() => tree.unmount());
+    expect(story()).toMatchObject({ chapters: 5, lastChapter: 4 });
+  });
+
+  it('writes a waiting place before another screen comes on top, and then leaves it alone', async () => {
+    mockSite.answer = (id, ch) => Promise.resolve(page(id, ch));
+    await open('3');
+    post({ type: 'progress', p: 0.1, page: null });
+    post({ type: 'progress', p: 0.2, page: null });
+    expect(story().lastProgress).toBe(0.1);
+    act(() => mockBlur.now!());
+    expect(story().lastProgress).toBe(0.2);
+    act(() => tree.unmount());
   });
 });

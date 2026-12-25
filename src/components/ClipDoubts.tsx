@@ -1,7 +1,7 @@
 // "3 things worth a look" on a clipped story's page: what FicShelf noticed looking over its own clips
 // (src/features/clipCheck.ts). A tap lists them; each opens its chapter, "It's all fine" puts them away for good.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { openReader } from '../features/actions';
 import { clipDoubts, doubtsAreFine } from '../features/clips';

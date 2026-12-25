@@ -1,14 +1,18 @@
 // Hidden WKWebView / Android WebView that sits on www.fanfiction.net and runs requests.
 // Slides up full screen when Cloudflare wants a human to tick "Verify you are human".
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { FFN_ORIGIN } from '../ffn/constants';
 import { bridge, type RequestOptions, type Transport } from './bridge';
 import { BRIDGE_SCRIPT } from './bridgeScript';
 import { FFN_WEBVIEW_PROPS, isMobileSiteUrl } from './webviewConfig';
+import { usesFfn } from '../state/session';
+
+/** After launch the first screen comes first (ms). */
+const LATER_MS = 1500;
 
 const HOME = FFN_ORIGIN + '/';
 
@@ -21,7 +25,20 @@ export function BridgeHost() {
   const ref = useRef<WebView>(null);
   const [visible, setVisible] = useState(false);
   const [key, setKey] = useState(0);
+  // Read from the bridge itself: the first screen may have asked before this was listening.
+  const browser = useSyncExternalStore(bridge.onWanted, () => bridge.browser);
   const insets = useSafeAreaInsets();
+
+  useEffect(() => {
+    // Someone who uses the site finds the login known and the connection made, as ever; also after memory was short.
+    const want = () => usesFfn() && bridge.want();
+    const t = setTimeout(want, LATER_MS);
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && want());
+    return () => {
+      clearTimeout(t);
+      sub.remove();
+    };
+  }, []);
 
   const transport = useMemo<Transport>(
     () => ({
@@ -69,6 +86,7 @@ export function BridgeHost() {
     else if (msg.type === 'cookies') bridge.updateCookies(msg.cookies ?? '');
   };
 
+  if (!browser) return null;
   return (
     <View
       pointerEvents={visible ? 'auto' : 'none'}
@@ -94,7 +112,7 @@ export function BridgeHost() {
         </View>
       )}
       <WebView
-        key={key}
+        key={`${browser}:${key}`}
         ref={ref}
         {...FFN_WEBVIEW_PROPS}
         source={{ uri: HOME }}

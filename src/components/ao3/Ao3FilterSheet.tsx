@@ -3,7 +3,7 @@
 // relationships, additional tags…) to include or exclude. On search results it edits the search's
 // fields instead. Changes apply on Done, so trying options doesn't send a request each time.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

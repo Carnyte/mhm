@@ -1,7 +1,7 @@
 // Discover's pieces in the Kindle-style look (docs/ui_rules.md, UI-9): category cards two across on
 // the wash (a name and one quiet line, no icon tiles), quiet section heads, and grouped rows.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useTheme } from '../../theme';

@@ -295,3 +295,38 @@ describe('reader page mode', () => {
   });
 });
 
+
+describe('auto-scroll', () => {
+  it('says where it is once a second, though it never stops', () => {
+    jest.useFakeTimers();
+    const dom = new JSDOM(buildReaderHtml(payload, { ...DEFAULT_READER, paged: false }, READER_THEMES[0]), {
+      runScripts: 'dangerously',
+      pretendToBeVisual: true,
+      beforeParse(win) {
+        const w = win as unknown as { ReactNativeWebView: unknown; Date: unknown; setTimeout: unknown; clearTimeout: unknown; requestAnimationFrame: unknown };
+        w.ReactNativeWebView = { postMessage: (s: string) => posted.push(JSON.parse(s)) };
+        Object.assign(w, { Date, setTimeout, clearTimeout, requestAnimationFrame: () => 0 });
+      },
+    });
+    const { window: win } = dom;
+    const posted: { type: string; p: number }[] = [];
+    const page = win.document.documentElement;
+    Object.defineProperty(win.document, 'scrollingElement', { value: page });
+    Object.defineProperty(page, 'scrollHeight', { value: 20_000 });
+    win.dispatchEvent(new win.Event('load'));
+    jest.advanceTimersByTime(500);
+    const call = win as unknown as { __init(o: object): void; __autoScroll(n: number): void };
+    call.__autoScroll(30);
+    posted.length = 0;
+    for (let i = 0; i < 300; i++) {
+      page.scrollTop += 10;
+      win.dispatchEvent(new win.Event('scroll'));
+      jest.advanceTimersByTime(33);
+    }
+    const said = posted.filter((m) => m.type === 'progress');
+    expect(said.length).toBeGreaterThanOrEqual(9);
+    expect(said.length).toBeLessThanOrEqual(12);
+    dom.window.close();
+    jest.useRealTimers();
+  });
+});

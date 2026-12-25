@@ -9,7 +9,7 @@
 // - browse (`path`): one of the user's AO3 pages (dashboard, bookmarks, history…), signed in; a
 //   tapped work, series or creator opens FicShelf's own screen.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Redirect, router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, StyleSheet, View } from 'react-native';

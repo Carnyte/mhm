@@ -1,10 +1,11 @@
 // Login session derived from the bridge's cookies (`funn` = username), plus the cached user id.
 
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { kv } from '../db/kv';
 import { findMyUserId } from '../ffn/api';
 import { bridge, type BridgeStatus } from '../net/bridge';
 import { usernameFromCookies } from '../net/challenge';
+import { libraryStore } from './library';
 
 export interface Session {
   loggedIn: boolean;
@@ -25,10 +26,23 @@ function compute(): Session {
   };
 }
 
+/** Whether this phone has anything to do with FanFiction.net: its hidden browser then comes up at launch, else at the first request. */
+export function usesFfn(): boolean {
+  // Not known yet (a new install, or an update from a version that didn't note it): looked at once.
+  if (cachedUserId || kv.getSync('ffnLogin') !== false) return true;
+  const st = libraryStore.get();
+  return Object.values(st.stories).some((s) => s.source === 'ffn') || Object.values(st.authors).some((a) => a.source === 'ffn');
+}
+
 const listeners = new Set<() => void>();
+let noted: boolean | undefined = kv.getSync('ffnLogin');
 
 function refresh() {
   const next = compute();
+  if (bridge.status === 'ready' && noted !== next.loggedIn) {
+    noted = next.loggedIn;
+    kv.set('ffnLogin', noted).catch(() => {});
+  }
   if (next.loggedIn !== snapshot.loggedIn || next.username !== snapshot.username || next.userId !== snapshot.userId) {
     snapshot = next;
     listeners.forEach((l) => l());
@@ -73,10 +87,15 @@ export function useSession(): Session {
   );
 }
 
-export function useBridgeStatus(): BridgeStatus {
-  return useSyncExternalStore(
+/** `ask`: a screen that shows the connection is in front, so there has to be one. */
+export function useBridgeStatus(ask = false): BridgeStatus {
+  const status = useSyncExternalStore(
     (fn) => bridge.subscribe(fn),
     () => bridge.status,
     () => bridge.status,
   );
+  useEffect(() => {
+    if (ask) bridge.want();
+  }, [ask, status]);
+  return status;
 }

@@ -70,6 +70,8 @@ export interface DownloadStoryOpts {
   quiet?: boolean;
   /** Refresh a whole-story download even when it looks current. */
   force?: boolean;
+  /** `story` was read from its site just now (an update check): its page isn't asked for again. */
+  fresh?: boolean;
   /** 'background' for downloads nobody tapped (after an update check): the site's wider spacing. */
   priority?: FetchOpts['priority'];
 }
@@ -91,7 +93,7 @@ export async function downloadStory(story: AnyStory, opts: DownloadStoryOpts = {
     const have = new Set(await chapterStore.list(key));
     // Chapter 1 also refreshes metadata (chapter count may have changed).
     let info: StoryInfo | undefined;
-    if (!have.has(1) || !('chapterList' in story)) {
+    if (!have.has(1) || (!opts.fresh && !('chapterList' in story))) {
       const first = await fetchChapter(key, 1, { quiet: opts.quiet });
       if (!run.active()) throw cancelled();
       const html = renderChapter(first);

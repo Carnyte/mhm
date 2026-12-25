@@ -1,3 +1,4 @@
+import '../launch';
 import { useFonts } from 'expo-font';
 import * as Notifications from 'expo-notifications';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
@@ -7,6 +8,7 @@ import { AppState, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BridgeBanner } from '../components/BridgeBanner';
 import { ClipBanner } from '../components/ClipBanner';
+import { guarded } from '../components/ScreenGuard';
 import { MigrationFailed } from '../components/MigrationFailed';
 import { MiniPlayer } from '../components/MiniPlayer';
 import { useMiniPlayerInset } from '../components/miniPlayerLayout';
@@ -17,6 +19,8 @@ import { sweepImports } from '../features/importFiles';
 import { sweepPictures } from '../features/pictures';
 import { checkForUpdates, configureBackgroundChecks, dueSources } from '../features/updates';
 import { bridge } from '../net/bridge';
+import { clearImageCache } from '../net/images';
+import { invalidate } from '../hooks/useQuery';
 import { BridgeHost } from '../net/BridgeHost';
 import { ClipHost } from '../net/ClipHost';
 import { normalizeKey } from '../sources/keys';
@@ -89,6 +93,18 @@ function useStatsKeeping(enabled: boolean) {
   }, [enabled]);
 }
 
+/** iOS closes an app that keeps too much: when it warns, what can be had again goes. */
+function useMemoryCare() {
+  useEffect(() => {
+    const sub = AppState.addEventListener('memoryWarning', () => {
+      clearImageCache();
+      invalidate('');
+      bridge.rest();
+    });
+    return () => sub.remove();
+  }, []);
+}
+
 function useAutoChecks() {
   useEffect(() => {
     configureBackgroundChecks();
@@ -122,6 +138,7 @@ export default function RootLayout() {
   useNotificationRouting(migration.ok);
   useImportSweep(migration.ok);
   useAutoChecks();
+  useMemoryCare();
   useStatsKeeping(migration.ok);
 
   const navTheme = {
@@ -157,6 +174,7 @@ export default function RootLayout() {
         <View style={{ flex: 1, backgroundColor: c.bg }}>
           <StatusBar style={c.dark ? 'light' : 'dark'} />
           <Stack
+            screenLayout={guarded}
             screenOptions={{
               headerTintColor: tint,
               headerTitleStyle: { color: c.text },

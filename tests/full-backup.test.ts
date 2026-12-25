@@ -12,7 +12,7 @@ jest.mock('../src/db/kv', () => require('./helpers/memoryKv').kvModule());
 
 import { chapterStore } from '../src/db/kv';
 import { cleanChapter, makeFullBackup, openBackup, storiesWithText } from '../src/features/fullBackup';
-import { writing } from '../src/features/importFiles';
+import { sweepImports, writing } from '../src/features/importFiles';
 import { listZip, readEntry } from '../src/import/zip';
 import { ZipWriter } from '../src/import/zipWrite';
 import { sniffFile } from '../src/import/sniff';
@@ -162,14 +162,41 @@ describe('a full backup', () => {
     const real = chapterStore.getRow;
     const spy = jest.spyOn(chapterStore, 'getRow').mockImplementation(async (k, n) => (k === 'local:clip' && n === 2 ? undefined : real(k, n)));
     expect((await makeFullBackup()).left).toEqual(['“Story clip”, chapter 2']);
-    spy.mockRestore();
     const ctrl = new AbortController();
-    await expect(makeFullBackup({ signal: ctrl.signal, onProgress: (done) => done === 3 && ctrl.abort() })).rejects.toThrow('Cancelled');
+    let read = 0;
+    spy.mockImplementation(async (k, n) => (++read === 3 && ctrl.abort(), real(k, n)));
+    await expect(makeFullBackup({ signal: ctrl.signal })).rejects.toThrow('Cancelled');
+    spy.mockRestore();
     expect([...files.keys()].filter((f) => f.startsWith('cache/exports'))).toEqual([]);
   });
 });
 
 describe('restoring over a library in use', () => {
+  it('cut short (iOS closed the app): the stories that were done stay, and restoring again brings the rest', async () => {
+    fillPhone();
+    const before = { texts: texts(), stories: Object.keys(libraryStore.get().stories).sort() };
+    await toNewPhone({ downloads: true });
+    const real = chapterStore.putMany;
+    let calls = 0;
+    // The third story's text never gets there, and nothing runs after it.
+    const stuck = new Promise<void>(() => {});
+    chapterStore.putMany = async (...a: Parameters<typeof real>) => (++calls > 2 ? stuck : real(...a));
+    const b = await openBackup(at(BACKUP));
+    void b.restore();
+    for (let i = 0; i < 200 && calls < 3; i++) await new Promise((r) => setTimeout(r, 5));
+    expect(calls).toBe(3);
+    chapterStore.putMany = real;
+    // The next launch.
+    writing.clear();
+    await sweepImports();
+    expect(Object.keys(libraryStore.get().stories)).toHaveLength(2);
+    expect(chapterRows.size).toBe(4);
+    expect((await (await openBackup(at(BACKUP))).restore()).failed).toEqual([]);
+    expect(texts()).toEqual(before.texts);
+    expect(Object.keys(libraryStore.get().stories).sort()).toEqual(before.stories);
+    expect(libraryStore.get().bookmarks).toHaveLength(2);
+  });
+
   it('keeps the text that’s here, and restoring twice changes nothing', async () => {
     fillPhone();
     const made = await makeFullBackup({ downloads: true });

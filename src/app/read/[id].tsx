@@ -1,10 +1,10 @@
 // The reader: chapter text in a local WebView with themes, paging, TTS, find, bookmarks.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import Slider from '@react-native-community/slider';
 import * as Brightness from 'expo-brightness';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, FlatList, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
@@ -20,7 +20,7 @@ import { showActions, toast } from '../../components/Sheet';
 import { Empty, ErrorView, Loading } from '../../components/states';
 import { IconButton, T } from '../../components/ui';
 import { openReaderLink, openStory, readerMenu, storyUrl } from '../../features/actions';
-import { fetchChapter, fetchStory, getSavedChapter, prefetchChapter, renderChapter, saveChapter, usableSavedChapter } from '../../features/chapters';
+import { fetchChapter, fetchStory, getSavedChapter, prefetchChapter, renderChapter, saveChapter, takePrefetched, usableSavedChapter } from '../../features/chapters';
 import { keyFromParam, type StoryKey } from '../../sources/keys';
 import { infoFromLibrary } from '../../sources/meta';
 import { siteChanges } from '../../sources/changes';
@@ -40,6 +40,7 @@ import { savedPictures, swapPictures } from '../../features/pictures';
 import { ReaderSettingsPanel as SettingsPanel } from '../../components/ReaderSettingsPanel';
 import { countWords, htmlToText, readingTime } from '../../utils/format';
 import { onChapterRemap } from '../../features/chapterIds';
+import { PlaceKeeper } from '../../features/placeKeeper';
 import { remapNumber } from '../../sources/remap';
 
 interface Loaded {
@@ -70,6 +71,11 @@ async function loadText(key: StoryKey, chapter: number): Promise<Loaded> {
   // (still the same chapter, and older than the work's last edit), instead of a second request.
   const usable = await usableSavedChapter(key, chapter);
   if (usable && lib) return { story: infoFromLibrary(lib), html: usable, offline: true };
+  // Fetched a moment ago, while the chapter before was read.
+  const ready = takePrefetched(key, chapter);
+  // An update check may have found more chapters since.
+  const newest = lib && !(ready?.story && ready.story.chapters >= lib.chapters) ? infoFromLibrary(lib) : ready?.story;
+  if (ready && newest) return { story: newest, content: ready, html: renderChapter(ready), offline: false };
   const saved = await getSavedChapter(key, chapter);
   // An AO3 chapter deleted or added since the library last looked renumbers the chapters while
   // this loads; the chapter asked for (by the old numbering) is then remapNumber(chapter).
@@ -146,6 +152,7 @@ export default function ReaderScreen() {
   const [findInfo, setFindInfo] = useState({ count: 0, index: 0 });
   const progressRef = useRef(0);
   const [meter] = useState(() => new ReadingMeter());
+  const [keeper] = useState(() => new PlaceKeeper());
   /** The chapter progressRef is a place in; null while a chapter is still loading (or failed to). */
   const placed = useRef<number | null>(null);
   // Audiobook player state for this story (it can keep playing after the reader closes).
@@ -219,7 +226,8 @@ export default function ReaderScreen() {
         const p = resumeProgress(key, chapter, keepEnd);
         progressRef.current = p;
         placed.current = chapter;
-        recordReading(d.story, chapter, p);
+        // From the device: the library's own record, as it is by now.
+        recordReading((d.offline && libraryStore.get().stories[key]) || d.story, chapter, p, d.story.chapters);
         // Prefetch the next chapter so it opens instantly (and is available offline).
         if (chapter < d.story.chapters) prefetchChapter(key, chapter + 1);
       })
@@ -232,15 +240,21 @@ export default function ReaderScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadKey]);
 
+  // Another screen on top (the story's page, a bookmark) reads the place, or sets another.
+  useFocusEffect(useCallback(() => () => keeper.flush(), [keeper]));
+
   // Save progress when leaving. A chapter that never got as far as the page has no place to save:
   // what the library remembers of it stays (and it isn't marked read with the last one's).
   useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => st !== 'active' && keeper.flush());
     return () => {
+      sub?.remove();
+      keeper.drop();
       const s = key ? libraryStore.get().stories[key] : undefined;
       if (s && placed.current === chapter) recordReading(s, chapter, progressRef.current);
       placed.current = null;
     };
-  }, [key, chapter]);
+  }, [key, chapter, keeper]);
 
   // Keep awake + brightness.
   useEffect(() => {
@@ -370,6 +384,13 @@ export default function ReaderScreen() {
     else web.current?.injectJavaScript('window.__firstBlock && window.__firstBlock(); true;');
   };
 
+  const findTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(findTimer.current), []);
+  const find = (q: string, dir = 1) => {
+    clearTimeout(findTimer.current);
+    web.current?.injectJavaScript(`window.__find(${JSON.stringify(q)}, ${dir}); true;`);
+  };
+
   // --- Messages from the page --------------------------------------------------------------
   const onMessage = (e: ReaderMessageEvent) => {
     let m: any;
@@ -384,7 +405,12 @@ export default function ReaderScreen() {
         meter.moved(m.p);
         setProgress(m.p);
         setPageInfo(m.page);
-        if (data) recordReading(data.story, chapter, m.p);
+        // The first time a chapter is read to its end counts at once.
+        // The record as it is when it's written: more of the story may have come in while this chapter is open.
+        if (data) {
+          const write = () => recordReading((key && libraryStore.get().stories[key]) || data.story, chapter, m.p, data.story.chapters);
+          keeper.moved(write, (m.p > 0.97 && !lib?.readChapters?.includes(chapter)) || /^(?:background|inactive)$/.test(AppState.currentState ?? ''));
+        }
         break;
       case 'tap':
         if (m.zone === 'center') setChrome((v) => !v);
@@ -657,19 +683,21 @@ export default function ReaderScreen() {
             value={findQuery}
             onChangeText={(q) => {
               setFindQuery(q);
-              web.current?.injectJavaScript(`window.__find(${JSON.stringify(q)}, 1); true;`);
+              // One letter can be thousands of matches: looked for when typing pauses.
+              clearTimeout(findTimer.current);
+              findTimer.current = setTimeout(() => find(q), q ? 200 : 0);
             }}
             placeholder="Find in chapter"
             placeholderTextColor={theme.muted}
             style={{ flex: 1, color: fg, fontSize: 16, paddingVertical: 8 }}
             returnKeyType="search"
-            onSubmitEditing={() => web.current?.injectJavaScript(`window.__find(${JSON.stringify(findQuery)}, 1); true;`)}
+            onSubmitEditing={() => find(findQuery)}
           />
           <T size={12} style={{ color: theme.muted }}>
             {findInfo.count ? `${findInfo.index}/${findInfo.count}` : findQuery ? '0' : ''}
           </T>
-          <IconButton icon="chevron-up" label="Previous match" color={fg} onPress={() => web.current?.injectJavaScript(`window.__find(${JSON.stringify(findQuery)}, -1); true;`)} />
-          <IconButton icon="chevron-down" label="Next match" color={fg} onPress={() => web.current?.injectJavaScript(`window.__find(${JSON.stringify(findQuery)}, 1); true;`)} />
+          <IconButton icon="chevron-up" label="Previous match" color={fg} onPress={() => find(findQuery, -1)} />
+          <IconButton icon="chevron-down" label="Next match" color={fg} onPress={() => find(findQuery)} />
           <IconButton
             icon="close"
             label="Close find"
@@ -677,7 +705,7 @@ export default function ReaderScreen() {
             onPress={() => {
               setPanel(null);
               setFindQuery('');
-              web.current?.injectJavaScript("window.__find('', 1); true;");
+              find('');
             }}
           />
         </View>

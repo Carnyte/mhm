@@ -3,7 +3,7 @@
 // Follows, Favorites, Imported and Authors are chips after Collections; FanFiction.net account
 // sync is in + and on the Follows / Favorites / Authors chips.
 
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { memo, useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';

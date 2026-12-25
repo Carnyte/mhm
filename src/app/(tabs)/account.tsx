@@ -1,6 +1,6 @@
 // Account: login state, account lists, messages, writing tools, settings.
 
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { Alert, ScrollView, View } from 'react-native';
 import { Cover } from '../../components/Cover';
 import { toast } from '../../components/Sheet';
@@ -19,7 +19,7 @@ const web = (path: string, title?: string) => router.push({ pathname: '/web', pa
 export default function AccountScreen() {
   const c = useTheme();
   const session = useSession();
-  const status = useBridgeStatus();
+  const status = useBridgeStatus(useIsFocused());
   const ao3 = useAo3Session();
   const drafts = useLibrary((s) => s.drafts.length);
   const bookmarks = useLibrary((s) => s.bookmarks.length);

@@ -18,11 +18,27 @@ function deviceUri(path: string): string | null | undefined {
   return undefined;
 }
 
+/** The most the cache holds, in characters of base64: a cover is 10 to 100 thousand. */
+export const MAX_IMAGE_CHARS = 16_000_000;
 const MAX = 400;
+let held = 0;
 const cache = new Map<string, string | null>();
 const pending = new Map<string, Promise<string | null>>();
 let active = 0;
 const queue: (() => void)[] = [];
+
+function forget(path: string) {
+  held -= cache.get(path)?.length ?? 0;
+  cache.delete(path);
+}
+
+/** Keeps an image, the last used last; the ones not used for longest go when it gets too much. */
+function remember(path: string, uri: string | null) {
+  forget(path);
+  cache.set(path, uri);
+  held += uri?.length ?? 0;
+  while (cache.size > 1 && (cache.size > MAX || held > MAX_IMAGE_CHARS)) forget(cache.keys().next().value!);
+}
 
 function slot(): Promise<void> {
   if (active < 3) {
@@ -54,7 +70,11 @@ export function loadImage(path: string): Promise<string | null> {
   // Files and inline images need no loading (and aren't worth a cache entry).
   const device = deviceUri(path);
   if (device !== undefined) return Promise.resolve(device);
-  if (cache.has(path)) return Promise.resolve(cache.get(path)!);
+  if (cache.has(path)) {
+    const uri = cache.get(path)!;
+    remember(path, uri);
+    return Promise.resolve(uri);
+  }
   let p = pending.get(path);
   if (!p) {
     p = (async () => {
@@ -67,8 +87,7 @@ export function loadImage(path: string): Promise<string | null> {
         release();
       }
     })().then((uri) => {
-      cache.set(path, uri);
-      if (cache.size > MAX) cache.delete(cache.keys().next().value!);
+      remember(path, uri);
       pending.delete(path);
       return uri;
     });
@@ -79,11 +98,17 @@ export function loadImage(path: string): Promise<string | null> {
 
 export function useImage(path: string | undefined): string | null | undefined {
   // undefined = loading, null = no image.
-  const [loaded, setLoaded] = useState<{ path?: string; uri: string | null }>();
+  // Kept by the screen that shows it too: one dropped from the cache stays on screen.
+  const [loaded, setLoaded] = useState<{ path?: string; uri: string | null } | undefined>(() => (path && cache.has(path) ? { path, uri: cache.get(path)! } : undefined));
   const device = path ? deviceUri(path) : undefined;
   const local = device !== undefined;
+  const have = loaded?.path === path;
   useEffect(() => {
-    if (!path || local || cache.has(path)) return;
+    if (!path || local) return;
+    if (have) {
+      if (cache.has(path)) remember(path, cache.get(path)!); // in use
+      return;
+    }
     let alive = true;
     loadImage(path).then((uri) => {
       if (alive) setLoaded({ path, uri });
@@ -91,19 +116,17 @@ export function useImage(path: string | undefined): string | null | undefined {
     return () => {
       alive = false;
     };
-  }, [path, local]);
+  }, [path, local, have]);
   if (!path) return null;
   if (local) return device;
-  if (cache.has(path)) return cache.get(path);
-  return loaded?.path === path ? loaded.uri : undefined;
+  return loaded?.path === path ? loaded.uri : cache.get(path);
 }
 
 export function clearImageCache() {
   cache.clear();
+  held = 0;
 }
 
 export function imageCacheSize(): number {
-  let n = 0;
-  for (const v of cache.values()) n += v?.length ?? 0;
-  return n;
+  return held;
 }

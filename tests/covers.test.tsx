@@ -4,7 +4,7 @@
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 jest.mock('../src/db/kv', () => require('./helpers/memoryKv').kvModule());
-jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@expo/vector-icons/Ionicons', () => () => null);
 jest.mock('../src/net/images', () => ({ useImage: (p?: string) => (p ? `https://img.example.com/${p}` : null) }));
 
 import { Image, Text } from 'react-native';
