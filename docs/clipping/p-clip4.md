@@ -26,7 +26,7 @@ chapter once, under its own name and number, without the boxes around it; or Fic
 ## Where it stands (2026-12-23)
 | Site | What is known |
 |---|---|
-| m.webnovel.com | **Clipped for real**: 10 chapters in a row and 19 more, compared with the site's own text (`README.md`, end). No locked chapter seen |
+| m.webnovel.com | **Clipped for real**: 10 chapters in a row and 19 more, compared with the site's own text (`README.md`, end). No locked chapter seen. **Broken again** (user, 2026-12-25, most likely `45a330f`) |
 | global.novelpia.com | **Clipped for real**: episodes 1 to 10 of one story, not logged in, each compared with the page (G-5 below). No locked or login-only episode met |
 | Any other site | Made-up pages only (`scripts/clip-check.ts`, 120 checks) |
 
@@ -89,6 +89,7 @@ On the Mac, in `~/ficshelf`: `node scripts/real-clip/run.mjs https://…` (2026-
 ## Sites tried for real (G-5)
 | Date | Site | Build | Result |
 |---|---|---|---|
+| 2026-12-25 | m.webnovel.com (Shadow Slave, chapter 1) | `45a330f`, the user's phone | **Fails**: nothing after the first chapter. Not looked into yet |
 | 2026-12-23 | m.webnovel.com | `548850f` | By hand: 10 in a row and 19 more, `README.md` end. Not run again with the tool since `turnsPage` |
 | 2026-12-23 | global.novelpia.com/viewer/833813 | `4711650` | **OK**: 10 of 10 (4 fresh, 4 continued, 2 in the visible browser), nothing missing, repeated, added or misnamed. Next is a "Next Chapter" button; text in `div.viewer-contents`; titles as the site has them ("Ch.2 : #2 …"). The first look came before the text had loaded; the run waited for it |
 | 2026-12-24 | global.novelpia.com/viewer/833813 | `91aa38a` | **OK** again, 10 of 10, after the capture, Next and runner changed; the app's own check: nothing odd |

@@ -3,12 +3,12 @@
 > Current state and the very next task only. Rules and the Context Map: `AGENT_ROOT.md`.
 > Rewrite this file at every wrap-up (`AGENT_ROOT.md`, Session Wrap-Up Protocol).
 
-**Updated**: 2026-12-24 · **Branch**: `claude/ficshelf-fanfiction-app` (repo root = the app)
+**Updated**: 2026-12-25 · **Branch**: `claude/ficshelf-fanfiction-app` (repo root = the app)
 **Last code commit**: "Say what's new in clipping" (not on the phone). Everything is pushed.
 
 ## State
-- **On the phone** ("Alex", iPhone 15 Pro Max): a Release build of `45a330f` with a fresh prebuild, installed 2026-12-24 (their time) over the old copy. **Not seen
-  running yet**: the phone was locked, so it couldn't be opened from the Mac. When the free signing ends isn't known: a new
+- **On the phone** ("Alex", iPhone 15 Pro Max): a Release build of `45a330f` with a fresh prebuild, installed 2026-12-24 (their time) over the old copy. It
+  seems to open: the user reported a clip on 2026-12-25. Whether the library is whole and how clipping off screen went wasn't said. When the free signing ends isn't known: a new
   profile lasts a week (about 2026-12-31), but Xcode may have used the old one again (**2026-12-28 to 30**). The Mac refuses the `security` command, don't put it in any call.
 - **Checks at the last code commit**: tsc clean · jest 100 suites, 1609 passed · lint clean (`check-keys: ok`) · clip-check 120/120 · iOS bundle exports.
   Built for the simulator on the Mac (the clipping test); and for the phone.
@@ -16,6 +16,16 @@
 ## Next immediate task: phase 1, a global clipping tool (P-CLIP4)
 The user's goal (2026-12-23): clipping that works on reader sites in general; "more tests and more building is required". Read
 `docs/clipping/p-clip4.md`. **Novelpia passed** its first real run (`viewer/833813`, 10 of 10 chapters); no locked episode was met.
+**FIRST: WebNovel stops after chapter 1 on the phone** (user, 2026-12-25; most likely build `45a330f`, installed hours before): "https://m.webnovel.com/book/shadow-slave_22196546206090805/nightmare-begins_59583457017254387
+   was unable to clip past the first chapter". **Nothing looked into yet**; the cause isn't known. Same site and story that passed on `548850f` (from chapter 3, by hand), never run
+   since the capture, Next finder and runner changed. `underPage` in `clip-check.ts`, built like that page, still passes, so the real page differs from it: no fix on a guess.
+   - Run it: on the Mac in `~/ficshelf` (at `45a330f` or later, its `ios/` is current, no `--prebuild`): `node scripts/real-clip/run.mjs <that link> --outline` in the background. When it's NOT
+     OK it prints every capture, press and message. The user interrupted this run before it started (to wrap up), so check that it's fine to go on.
+   - Ask what the Clipping screen said (Library → + → Clipping in the background): the message tells a lock, "nothing more found", another story and no text apart.
+   - Changes since `548850f` to look at first: `lockSignals` / `aSidebar` / the new lock notices, `otherWays` / `BACK` / `sure` in `nextScript.ts`, `thin`, `firstNumbered` (this site's headings have no
+     number), `turnsPage` in `clip.ts`, `RECOVERY` `last` / `press` (loading the page again on a reader that adds chapters below).
+   - The container gets a 403 there: leave it. `m.webnovel.com/robots.txt` names Claude somewhere (seen 2026-12-24, not read): read it before choosing that site for anything of Claude's own.
+   - Then a made-up page that fails the same way (R-7), the fix, the real run again, and Novelpia and Wuxiaworld after it.
 0. **Clipping off screen on the phone** (`p-clip4.md`, "Off screen"): first that the new build opens and the library is there. Then: clip a whole story, leave the app for a few
    minutes, come back; the Clipping screen says what kept it going and how many chapters came. Ask for that line. The simulator can't show what iOS's own task does.
 1. **G-3, sites the user reads**: five sites have passed for real (WebNovel, Novelpia, Worm, Unsong, Lit2Go; list in `p-clip4.md`), three of them Claude's picks. Still
@@ -29,7 +39,7 @@ The user's goal (2026-12-23): clipping that works on reader sites in general; "m
 - Rule from this session: a site report is closed by running the app on that site. Two fixes made on guessed pages were wrong.
 
 ## Phone reports, whenever they come (they go first)
-- **WebNovel**: they were asked to delete the badly clipped Shadow Slave story, clip it again (their link starts at chapter 3), and say how it went.
+- **WebNovel**: see FIRST above.
 - **Full backup**: asked to make one and keep the file. Watch for: the share sheet, opening the file from Files, what Restore
   lists. Never test by deleting the app.
 - **AO3 login**: everything there but kudos and public comments depends on it. If it fails, ask what the screen said. Nothing was
