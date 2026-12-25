@@ -127,6 +127,7 @@ every open question with its default. The user's next install is T2 (prebuild) b
 | 2026-12-23 | — | Offered the install with the "NEXT CHAPTER" fix: "i want to keep building for now". Built: clips that check themselves (G-2) |
 | 2026-12-24 | 91aa38a | "try finding some yourself, browse them and start clipping", then "access to mac is restored": Claude picked sites whose robots.txt allows it; Novelpia, Worm, Unsong and Lit2Go whole in the app on their Mac |
 | 2026-12-24 | — | "find all different kinds of sites that are the same as novelpia or webnovel … with all the redunancy that you will create … make it have the power to work while in the background (app not focused)": built (native module, recovery plans, platforms); replaces the rule that jobs pause off screen |
+| 2026-12-24 | 45a330f | "yes do it" to the rebuild with a prebuild and the install on "Alex": installed; the phone was locked, so not opened from the Mac |
 
 ---
 
