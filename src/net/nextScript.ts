@@ -219,15 +219,15 @@ export function nextScript(nonce: string, action: NextAction, attempt = 0): stri
   // The element whose paragraphs hold the most text: the chapter, on nearly every reader.
   function mainText() {
     var ps = document.getElementsByTagName('p');
-    var best = null, bestLen = 0, sums = [];
+    var best = null, bestLen = 0, sums = [], at = new Map();
     for (var i = 0; i < ps.length; i++) {
       var parent = ps[i].parentElement;
       if (!parent) continue;
       var len = (ps[i].textContent || '').length;
-      var k = sums.indexOf(parent);
-      if (k < 0) { sums.push(parent); sums.push(0); k = sums.length - 2; }
-      sums[k + 1] += len;
-      if (sums[k + 1] > bestLen) { bestLen = sums[k + 1]; best = parent; }
+      var k = at.get(parent);
+      if (k == null) { k = sums.push(0) - 1; at.set(parent, k); }
+      sums[k] += len;
+      if (sums[k] > bestLen) { bestLen = sums[k]; best = parent; }
     }
     return best || document.body;
   }
@@ -241,11 +241,11 @@ export function nextScript(nonce: string, action: NextAction, attempt = 0): stri
   var SHADOWS = shadowRoots();
   // How much text there is in every place with a chapter's worth of it: a chapter put under a longer one shows here.
   function allText() {
-    var ps = document.getElementsByTagName('p'), parents = [], sums = [], n = 0;
+    var ps = document.getElementsByTagName('p'), at = new Map(), sums = [], n = 0;
     for (var i = 0; i < ps.length; i++) {
-      var k = parents.lastIndexOf(ps[i].parentElement);
-      if (k < 0) k = parents.push(ps[i].parentElement) - 1;
-      sums[k] = (sums[k] || 0) + (ps[i].textContent || '').length;
+      var k = at.get(ps[i].parentElement);
+      if (k == null) { k = sums.push(0) - 1; at.set(ps[i].parentElement, k); }
+      sums[k] += (ps[i].textContent || '').length;
     }
     for (var j = 0; j < sums.length; j++) if (sums[j] > 400) n += sums[j];
     return n;
@@ -303,6 +303,8 @@ export function nextScript(nonce: string, action: NextAction, attempt = 0): stri
     for (var i = 0; i < els.length && out.length < 5; i++) {
       var el = els[i];
       var control = /^(A|BUTTON|INPUT)$/.test(el.tagName) || el.getAttribute('role') === 'button';
+      // A chapter's box is no notice, and innerText would lay it out again: hundreds of them on a page that keeps every chapter.
+      if (!control && (el.children.length > 3 || (el.textContent || '').length > 2000)) continue;
       var t = control ? (labels(el)[0] || '') : squash(el.innerText || el.textContent);
       if (!t || t.length > (control ? 60 : 200)) continue;
       // A story sentence ("he paid five coins") is no paywall: text blocks count only when they're

@@ -68,6 +68,8 @@
 **Full backup**: `src/features/fullBackup.ts` (`makeFullBackup`, `openBackup`, `cleanChapter`), screens `src/app/backup.tsx`, `src/app/restore.tsx`; zips on disk: `ZipWriter` with a `sink`, `listZipFile` / `readFileEntry` (`src/import/zip.ts`); lists: `exportBackup` / `importBackup` (`src/state/library.ts`).
 **EPUB export**: `src/import/exportEpub.ts` (`writeEpub`, `chapterBody`), `src/import/zipWrite.ts` (`ZipWriter`), `src/features/exportStory.ts`.
 
+**Speed and stability** (`docs/speed.md`): `metro.config.js`, `src/launch.ts`, `src/features/placeKeeper.ts`, `src/components/ScreenGuard.tsx`.
+
 **Search across sites (POL-1)**: `src/components/AllSearch.tsx`; `Source.search` on FanFiction.net and AO3; `hidesFandom` in `settings.ts`; `searchScope` may be `'all'`.
 
 **AO3 account (P6)**: `src/sources/ao3/account.ts` (requests: `leaveKudos`, `subscribeWork`, `unsubscribeWork`, `bookmarkWork`, `markForLater`, `fetchComments`, `postComment`, `fetchMyList`, `fetchAccountLibrary`; `Ao3SaysError`, `Ao3UnsureError`, `Ao3BusyError`), `actions.ts` (the buttons: login, toasts, library flags), `mine.ts` (what this session saw of the user's own state, memory only), `parsers/mine.ts` (flash answers, lists, own state on a work page), `parsers/comments.ts`; `src/sources/changes.ts` (`siteChanges`: buttons may read differently); `src/features/accountSync.ts` (`syncSiteLibrary`); screens `src/app/comments/[key].tsx`, `src/app/ao3/bookmark/[id].tsx`, `src/app/ao3/mine/[list].tsx`; `src/components/CommentCompose.tsx`.

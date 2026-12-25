@@ -178,12 +178,24 @@ export function clipScript(nonce: string, maxChars: number = MAX_CLIP_CHARS, tim
   var seen = 0;
   var capped = false;
   var hiddenLive = typeof WeakSet === 'function' ? new WeakSet() : { add: function () {}, has: function () { return false; } };
-  // Walks a live tree and its copy side by side; the copies of hidden elements go in drop.
-  function markHidden(liveRoot, copyRoot, drop) {
+  // The elements with text that wasn't read before somewhere in them.
+  function newIn(liveRoot) {
+    var had = memory().seen, on = new Set();
+    var w = (liveRoot.ownerDocument || document).createTreeWalker(liveRoot, 4);
+    while (w.nextNode()) {
+      if (had.has(w.currentNode) || !/\\S/.test(w.currentNode.data)) continue;
+      for (var e = w.currentNode.parentNode; e && !on.has(e); e = e.parentNode) on.add(e);
+    }
+    return on;
+  }
+  // Walks a live tree and its copy side by side; the copies of hidden elements go in drop. With \`only\`, passes over the rest: on a
+  // page with hundreds of chapters the newest, at its end, would come after maxElements.
+  function markHidden(liveRoot, copyRoot, drop, only) {
     var a = (liveRoot.ownerDocument || document).createTreeWalker(liveRoot, 1);
     var b = copyRoot.ownerDocument.createTreeWalker(copyRoot, 1);
     var more = !!a.nextNode() && !!b.nextNode();
     while (more) {
+      if (only && !only.has(a.currentNode)) { more = afterSubtree(a) && afterSubtree(b); continue; }
       if (++seen > C.maxElements) { capped = true; return; }
       if (isHidden(a.currentNode)) {
         drop.push(b.currentNode);
@@ -213,7 +225,7 @@ export function clipScript(nonce: string, maxChars: number = MAX_CLIP_CHARS, tim
     var place = long ? follow(long, root) : null;
     var old = [];
     if (C.fresh && liveBody && copyBody) readBefore(liveBody, copyBody, old);
-    if (liveBody && copyBody) markHidden(liveBody, copyBody, drop);
+    if (liveBody && copyBody) markHidden(liveBody, copyBody, drop, C.fresh ? newIn(liveBody) : null);
     memory().pending = [];
     if (liveBody) remember(liveBody, hiddenLive);
     takeOut(old);
@@ -347,8 +359,8 @@ export function clipScript(nonce: string, maxChars: number = MAX_CLIP_CHARS, tim
     return s.length + ':' + h;
   }
   function gather(next) {
-    var box = mainBox();
-    if (!box || C.fresh || !windowed(box)) return next();
+    var box = C.fresh ? null : mainBox();
+    if (!box || !windowed(box)) return next();
     var inert = document.createElement('template').content.ownerDocument || document;
     var own = null;
     for (var e = box; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {

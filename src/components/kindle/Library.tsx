@@ -223,6 +223,9 @@ export function KindleLibrary() {
       data={stories}
       keyExtractor={(s) => s.key}
       numColumns={view === 'grid' ? 3 : 1}
+      // A screenful first, then three screens either way: the default keeps ten.
+      initialNumToRender={view === 'grid' ? 5 : 9}
+      windowSize={7}
       columnWrapperStyle={view === 'grid' ? styles.gridRow : undefined}
       ListHeaderComponent={header}
       renderItem={({ item }) => (view === 'grid' ? <Tile story={item} width={tile} /> : <ListRow story={item} />)}

@@ -84,7 +84,7 @@ function startOf(p: { path?: string; url?: string }): { mode: WebMode; uri: stri
 function runTarget(key: StoryKey) {
   const s = libraryStore.get().stories[key];
   const clip = s?.source === 'local' ? s.local?.clip : undefined;
-  return s && clip ? { key, title: s.title, chapters: s.chapters, lastUrl: clip.lastUrl, storyTitle: clip.storyTitle, lastTitle: s.chapterTitles?.[s.chapters - 1] } : undefined;
+  return s && clip ? { key, title: s.title, chapters: s.chapters, lastUrl: clip.lastUrl, storyTitle: clip.storyTitle, lastTitle: s.chapterTitles?.[s.chapters - 1], oneAddress: clip.urls.length > 1 && clip.urls[clip.urls.length - 1] === clip.urls[clip.urls.length - 2] } : undefined;
 }
 
 type Waiter = { type: string; resolve: (m: Record<string, unknown>) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> };

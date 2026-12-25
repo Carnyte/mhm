@@ -89,7 +89,7 @@ On the Mac, in `~/ficshelf`: `node scripts/real-clip/run.mjs https://…` (2026-
 ## Sites tried for real (G-5)
 | Date | Site | Build | Result |
 |---|---|---|---|
-| 2026-12-25 | m.webnovel.com (Shadow Slave, chapter 1) | `45a330f`, the user's phone | **Fails**: nothing after the first chapter. Not looked into yet |
+| 2026-12-25 | m.webnovel.com (Shadow Slave, chapter 1) | `45a330f`, the user's phone | **Fails**: nothing after the first chapter; the Clipping screen said "Reached the last chapter" (see below) |
 | 2026-12-23 | m.webnovel.com | `548850f` | By hand: 10 in a row and 19 more, `README.md` end. Not run again with the tool since `turnsPage` |
 | 2026-12-23 | global.novelpia.com/viewer/833813 | `4711650` | **OK**: 10 of 10 (4 fresh, 4 continued, 2 in the visible browser), nothing missing, repeated, added or misnamed. Next is a "Next Chapter" button; text in `div.viewer-contents`; titles as the site has them ("Ch.2 : #2 …"). The first look came before the text had loaded; the run waited for it |
 | 2026-12-24 | global.novelpia.com/viewer/833813 | `91aa38a` | **OK** again, 10 of 10, after the capture, Next and runner changed; the app's own check: nothing odd |
@@ -98,6 +98,13 @@ On the Mac, in `~/ficshelf`: `node scripts/real-clip/run.mjs https://…` (2026-
 | 2026-12-24 | parahumans.wordpress.com (Worm) | `91aa38a` | **OK**, 10 of 10, "Interlude 1" and a new part included |
 | 2026-12-24 | etc.usf.edu/lit2go (Alice) | `91aa38a` | **OK**, 10 of 10 |
 | 2026-12-24 | unsongbook.com | `91aa38a` | 10 of 10 whole. The verdict said NOT OK for 3 paragraphs of chapter 5 again in the interlude after it: they stand on the site's page too. Chapter 5 is really 11,107 words; its comments stayed out |
+
+### WebNovel, "Reached the last chapter" after chapter 1 (2026-12-25, open)
+No lock was seen (that has its own message). It's said in three places of `autoClip.ts`: no usable Next and scrolling brought nothing; new text taken for no
+chapter (`book.continues` in another place: title and address stayed); new text that's no story text. `underPage` starting at chapter 1 with addresses like the
+real ones passes. On variants of it, these five end with exactly that message: Next switched off until scrolled down; Next see-through until tapped; "Sign in to…" beside
+Next (`nearby` → locked, dropped without a word); "Continue in the app" in place of Next; title and address staying on chapter 1. **Asked for**: "What Clip sees" of
+that page from their phone, which tells the first four apart (a usable Next there means the fifth). No fix before that.
 
 ## Page patterns
 Seen on a real site: Next puts the chapter below · title and address follow the scroll · headings without numbers · "Story Chapter N - Name"

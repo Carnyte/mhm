@@ -62,6 +62,7 @@
   there)**; a record failing `keep()` (`inLibrary || followed || favorited || downloaded || lastReadAt`)
   is deleted; `persistStory` writes `story:<key>` (FFN also a numeric `id`).
 - kv, new 2026-12-23: `clipFine:<StoryKey>` = ids of the clip check's doubts the user called fine (`docs/clipping/p-clip4.md` G-2); deleted with the story.
+- kv, new 2026-12-25: `clipChecked:<StoryKey>` = `{v, of, doubts}`, the clip check's last result and which chapters it was about (deleted with the story; made again when missing); `ffnLogin` = whether FanFiction.net was logged in when last seen (`docs/speed.md`).
 - kv, new 2026-12-23: `stats:<YYYY-MM-DD>` = `DayStats {read, listen (ms), words, heard, chapters, stories: {key: ms}}` by local day, checked by
   `normalizeDay`, deleted with the reading history; `backupNote` = `{at, later}` (last full backup, last "Not now"); setting `keepStats`
   (missing = on). An older build ignores all three.

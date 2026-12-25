@@ -201,6 +201,18 @@ describe('reading on by scrolling', () => {
     return ask(readOnScript('s', TIMING));
   };
 
+  it('checks the newest chapter for hidden text, however many stand above it', async () => {
+    document.body.innerHTML = `<div id="list">${Array.from({ length: 8 }, (_, i) => chapter(`N${i}`)).join('')}</div>`;
+    await clip(false);
+    document.getElementById('list')!.insertAdjacentHTML('beforeend', `${chapter('LAST')}<p style="display:none">LATE-DECOY</p>`);
+    await ask(readOnScript('r', { ...TIMING, below: true }));
+    const m = await ask(clipScript('c', undefined, { ...FAST, fresh: true, maxElements: 20 }));
+    expect(m.html).toContain('LAST text 5');
+    expect(m.html).not.toContain('N7 text');
+    expect(m.html).not.toContain('LATE-DECOY');
+    expect(m.capped).toBeFalsy();
+  });
+
   it('sees new chapters come in, and each capture takes only what’s new', async () => {
     document.body.innerHTML = `<header>Site</header><div id="text">${chapter('ONE')}</div>`;
     expect((await clip(true)).html).toContain('ONE text 5');

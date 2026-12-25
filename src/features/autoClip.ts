@@ -44,6 +44,7 @@ export const MESSAGES = {
   different: 'This looks like a different story.',
   gap: 'The page went on with a later chapter, so one may be missing. Scroll back to the chapter after the last one saved, or tap Continue to clip this one.',
   blank: 'Part of this page hasn’t loaded. Scroll through the chapter until its text is there, then tap Continue.',
+  restarted: 'The page starts over at an earlier chapter. Go to the last chapter saved, then tap Continue.',
   first: 'Check the first chapter, then save it to start the story.',
   stopped: 'Stopped.',
 };
@@ -146,7 +147,8 @@ const RESTING: Record<Trouble, string> = {
 /** The browser, as the runner uses it. Each call may throw (time-out, an unreadable page). */
 export interface AutoClipPage {
   /** Where the browser is and whether it's loading (onNavigationStateChange / onLoadEnd). */
-  state(): { url: string; loading: boolean; error?: HttpError };
+  /** `restarts`: how often iOS closed the page and it was opened again. */
+  state(): { url: string; loading: boolean; error?: HttpError; restarts?: number };
   probe(): Promise<PageProbe>;
   /** `attempt`: 1 goes to the link's address instead of clicking, 2 takes the page's second best Next. */
   press(attempt?: number): Promise<PageProbe>;
@@ -167,6 +169,8 @@ export interface AutoClipTarget {
   storyTitle?: string;
   /** The last chapter's title (its number tells whether a page's chapter was saved before). */
   lastTitle?: string;
+  /** Its chapters share one address: opened there, the page may show the first one. */
+  oneAddress?: boolean;
 }
 
 export interface AutoClipDeps {
@@ -270,6 +274,8 @@ export class AutoClip {
   private progress: AutoClipProgress;
   private host = '';
   private wake: () => void = () => {};
+  /** Waits going on (`wait`). */
+  private waiting = new Set<() => void>();
   private woken: Promise<void> = Promise.resolve();
   private paused: 'user' | 'background' | 'blocked' | null = null;
   private stopped = false;
@@ -313,6 +319,9 @@ export class AutoClip {
   private attempt = 0;
   /** The addresses of the pages saved: a reader that keeps one for every chapter starts over when it's loaded again. */
   private addresses = new Set<string>();
+  /** A reader with one address for every chapter was loaded anew: it may show an earlier chapter. */
+  private reopened = false;
+  private restarts = 0;
   /** Captures in a row that held nothing but saved chapters. */
   private repeats = 0;
 
@@ -420,6 +429,9 @@ export class AutoClip {
     const wake = this.wake;
     this.arm();
     wake();
+    const waiting = [...this.waiting];
+    this.waiting.clear();
+    waiting.forEach((done) => done());
   }
 
   private emit(s: AutoClipStatus) {
@@ -459,7 +471,14 @@ export class AutoClip {
   /** Sleeps, cut short by Pause / Stop / Continue (the caller then checks where it is). */
   private async wait(ms: number) {
     if (ms <= 0) return;
-    await Promise.race([this.deps.sleep(ms), this.woken]);
+    // Not a race with `woken`: that promise lives until the next pause, and would keep something of every wait.
+    await new Promise<void>((done) => {
+      this.waiting.add(done);
+      void this.deps.sleep(ms).then(() => {
+        this.waiting.delete(done);
+        done();
+      });
+    });
   }
 
   private running_(phase: 'reading' | 'saving' | 'waiting' | 'loading' | 'resting', until?: number, note?: string) {
@@ -522,8 +541,10 @@ export class AutoClip {
   private begin() {
     const st = this.deps.page.state();
     this.host = hostOf(st.url);
+    this.restarts = st.restarts ?? 0;
     this.lastLoadAt = this.deps.now();
     const story = this.progress.key ? this.deps.story(this.progress.key) : undefined;
+    this.reopened = !!story?.oneAddress;
     // Opened on the story's last clipped page ("Clip the next chapters" from the story's menu): go on from it.
     if (story && cleanClipUrl(st.url) === story.lastUrl) {
       this.prevUrl = story.lastUrl;
@@ -564,9 +585,23 @@ export class AutoClip {
     await this.wait(2000);
   }
 
+  /** iOS closed the page and it was opened again. True when it may have started over: it's read before anything is pressed. */
+  private startedOver(): boolean {
+    const n = this.deps.page.state().restarts ?? 0;
+    if (n === this.restarts) return false;
+    this.restarts = n;
+    this.before = undefined;
+    this.added = undefined;
+    if (!this.progress.saved || this.addresses.size > 1 || (this.progress.saved < 2 && !this.reopened)) return false;
+    this.reopened = true;
+    this.step = 'capture';
+    return true;
+  }
+
   private async captureStep() {
     const page = this.deps.page;
     this.running_('reading');
+    this.startedOver();
     if (hostOf(page.state().url) !== this.host) return this.block(MESSAGES.moved);
     let probe: PageProbe;
     try {
@@ -668,6 +703,12 @@ export class AutoClip {
     if (url !== this.prevUrl && (!book.already || book.already.all) && this.waived.get('duplicate') !== url) {
       const dup = this.deps.findClipped(url);
       if (dup) return this.end(`You clipped this page already (chapter ${dup.chapter} of “${dup.title}”).`, { rule: 'duplicate', url });
+    }
+
+    if (this.reopened) {
+      const n = clipChapterNumber(book.chapters[0]?.title);
+      if (n != null && this.prevNumber != null && n <= this.prevNumber && this.waived.get('duplicate') !== url) return this.block(MESSAGES.restarted, { rule: 'duplicate', url });
+      this.reopened = false;
     }
 
     const name = storyNamed(book, this.runStory);
@@ -842,6 +883,7 @@ export class AutoClip {
       return;
     }
     this.running_('loading');
+    if (this.startedOver()) return;
     if (hostOf(page.state().url) !== this.host) return this.block(MESSAGES.moved);
     if (this.scrolls && page.readOn) {
       if ((await this.readOn()) !== false) return;

@@ -141,6 +141,7 @@ Read the row(s) that match; each file starts with what it holds. Don't load the 
 | Phases, priorities, what's next after the current task | `cat docs/ROADMAP.md` |
 | Big picture, goals, top-level files, feature-inventory legend | `cat docs/architecture.md` |
 | Where code lives (src/ map, routes, scripts) | `cat docs/codebase_map.md` |
+| Speed, memory, launch, how often things are saved | `cat docs/speed.md` |
 | Database, stored data, settings fields, keys, migrations, backups, chapter renumbering | `cat docs/database_schema.md` |
 | Source contract, HTTP client / politeness, sanitizer, adding a site | `cat docs/sources_common.md` |
 | FanFiction.net (bridge, login, FFN screens) | `cat docs/ffn.md` + `docs/webview.md` |

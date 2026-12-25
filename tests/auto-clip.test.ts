@@ -450,6 +450,40 @@ describe('readers that keep one address', () => {
     expect(s.saved.map((x) => x.title)).toEqual(['Chapter 1', 'Chapter 2', 'Chapter 3']);
   });
 
+  it('never saves chapters again when iOS closed the page and it starts over', async () => {
+    const list = pages(5, (i) => ({ url: 'https://reads.example.com/viewer', text: `T${i}`, last: i === 4 }));
+    const s = site(list, { background: true });
+    let restarts = 0;
+    const { state } = s.deps.page;
+    s.deps.page.state = () => ({ ...state(), restarts });
+    const { append } = s.deps;
+    s.deps.append = async (...a) => {
+      const n = await append(...a);
+      if (s.saved.length === 3) {
+        s.goTo(0);
+        restarts++;
+      }
+      return n;
+    };
+    void s.run.start();
+    expect(await settle(s.run)).toMatchObject({ state: 'paused', message: MESSAGES.restarted, saved: 3 });
+    // The user goes on to the next chapter.
+    s.goTo(3);
+    s.run.resume();
+    expect(await settle(s.run)).toMatchObject({ state: 'finished', saved: 5 });
+    expect(s.saved.map((x) => x.title)).toEqual([1, 2, 3, 4, 5].map((n) => `Chapter ${n}`));
+  });
+
+  it('nor when the app was started again meanwhile', async () => {
+    const url = 'https://reads.example.com/viewer';
+    const s = site(pages(5, (i) => ({ url, text: `T${i}` })), { background: true, lastUrl: url });
+    s.setStory({ key: KEY, title: 'Glass Orchard', chapters: 3, lastUrl: url, lastTitle: 'Chapter 3', oneAddress: true });
+    const run = new AutoClip(s.deps, { key: KEY, count: 5, pace: 'normal', background: true });
+    void run.start();
+    expect(await settle(run)).toMatchObject({ state: 'paused', message: MESSAGES.restarted, saved: 0 });
+    expect(s.saved).toEqual([]);
+  });
+
   it('stops when the text stays the same after Next', async () => {
     const list = pages(3, (i) => ({ url: 'https://reads.example.com/viewer', text: i === 2 ? 'T1' : `T${i}` }));
     const s = site(list, { count: 5 });

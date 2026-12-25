@@ -4,24 +4,27 @@
 > Rewrite this file at every wrap-up (`AGENT_ROOT.md`, Session Wrap-Up Protocol).
 
 **Updated**: 2026-12-25 · **Branch**: `claude/ficshelf-fanfiction-app` (repo root = the app)
-**Last code commit**: "Say what's new in clipping" (not on the phone). Everything is pushed.
+**Last code commit**: "Don't clip chapters twice after iOS closes the page" (not on the phone; JavaScript only since `45a330f`, no prebuild). Everything is pushed.
 
 ## State
 - **On the phone** ("Alex", iPhone 15 Pro Max): a Release build of `45a330f` with a fresh prebuild, installed 2026-12-24 (their time) over the old copy. It
   seems to open: the user reported a clip on 2026-12-25. Whether the library is whole and how clipping off screen went wasn't said. When the free signing ends isn't known: a new
   profile lasts a week (about 2026-12-31), but Xcode may have used the old one again (**2026-12-28 to 30**). The Mac refuses the `security` command, don't put it in any call.
-- **Checks at the last code commit**: tsc clean · jest 100 suites, 1609 passed · lint clean (`check-keys: ok`) · clip-check 120/120 · iOS bundle exports.
-  Built for the simulator on the Mac (the clipping test); and for the phone.
+- **To install soon**: the build on the phone can lose a clipped chapter when the story is read while it's being clipped (fixed, `docs/speed.md`). Told the user: don't read a
+  story while it clips until then. After the install ask: does it open faster, does FanFiction.net still connect and know the login, does the reader come back to the place.
+- **Checks at the last code commit**: tsc clean · jest 103 suites, 1631 passed · lint clean (`check-keys: ok`) · clip-check 120/120 · iOS bundle exports.
+  Not built on the Mac or run on a phone or simulator since the speed work.
+- **The Mac**: on 2026-12-25 the user's own deny rules refused every command there (`Desktop`, `~/ficshelf`). Don't look for a way around; they can change the rule or run it themselves.
 
 ## Next immediate task: phase 1, a global clipping tool (P-CLIP4)
 The user's goal (2026-12-23): clipping that works on reader sites in general; "more tests and more building is required". Read
 `docs/clipping/p-clip4.md`. **Novelpia passed** its first real run (`viewer/833813`, 10 of 10 chapters); no locked episode was met.
 **FIRST: WebNovel stops after chapter 1 on the phone** (user, 2026-12-25; most likely build `45a330f`, installed hours before): "https://m.webnovel.com/book/shadow-slave_22196546206090805/nightmare-begins_59583457017254387
-   was unable to clip past the first chapter". **Nothing looked into yet**; the cause isn't known. Same site and story that passed on `548850f` (from chapter 3, by hand), never run
-   since the capture, Next finder and runner changed. `underPage` in `clip-check.ts`, built like that page, still passes, so the real page differs from it: no fix on a guess.
+   was unable to clip past the first chapter". The Clipping screen said "Reached the last chapter". What that can mean, and five made-up pages that
+   end so: `p-clip4.md`, "WebNovel, …". **Waiting for "What Clip sees" of that page from the user** (Library → + → Clip a whole story → Open in FicShelf's browser → ⋯).
+   `underPage` in `clip-check.ts` still passes, so the real page differs from it: no fix on a guess.
    - Run it: on the Mac in `~/ficshelf` (at `45a330f` or later, its `ios/` is current, no `--prebuild`): `node scripts/real-clip/run.mjs <that link> --outline` in the background. When it's NOT
      OK it prints every capture, press and message. The user interrupted this run before it started (to wrap up), so check that it's fine to go on.
-   - Ask what the Clipping screen said (Library → + → Clipping in the background): the message tells a lock, "nothing more found", another story and no text apart.
    - Changes since `548850f` to look at first: `lockSignals` / `aSidebar` / the new lock notices, `otherWays` / `BACK` / `sure` in `nextScript.ts`, `thin`, `firstNumbered` (this site's headings have no
      number), `turnsPage` in `clip.ts`, `RECOVERY` `last` / `press` (loading the page again on a reader that adds chapters below).
    - The container gets a 403 there: leave it. `m.webnovel.com/robots.txt` names Claude somewhere (seen 2026-12-24, not read): read it before choosing that site for anything of Claude's own.

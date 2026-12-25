@@ -29,6 +29,7 @@ Nothing native can be verified in the container: say what still needs a device t
 ---
 
 ### 8.2 Test files (51) and counts at `5cc19e8`
+After speed, memory and stability (103 files, 1631 tests): bridge-host, sheet and speed new; reader-place +4, auto-clip +2.
 After clipping off screen, recovery and web novel platforms (100 files, 1609 tests): clip-away 7, auto-clip +7, clip-parse +3, next-ways +2.
 `scripts/clip-check.ts` 120/120 (`swallow`, `flaky`). In tests `expo`'s native modules are missing: `keepGoing` is undefined.
 After the first live sites (99 files, 1589 tests): auto-clip +5 (error pages, thin pages, names on a story's own site), clip-parse +3, chapter-pages +2,

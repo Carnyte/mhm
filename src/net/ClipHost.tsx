@@ -53,7 +53,7 @@ export function ClipHost() {
   const run = useStore(clipRunStore, (s) => s);
   const job = useStore(clipJobsStore, (jobs) => jobs.find((j) => j.id === run.id));
   const [page, setPage] = useState<{ key: number; uri: string } | null>(null);
-  const here = useRef<{ url: string; loading: boolean; error?: HttpError }>({ url: '', loading: true });
+  const here = useRef<{ url: string; loading: boolean; error?: HttpError; restarts?: number }>({ url: '', loading: true });
   const waiters = useRef(new Map<string, Waiter>());
   const loaded = useRef<(() => void) | null>(null);
 
@@ -71,7 +71,7 @@ export function ClipHost() {
     return {
       load: (uri) =>
         new Promise<void>((resolve) => {
-          here.current = { url: uri, loading: true };
+          here.current = { url: uri, loading: true, restarts: here.current.restarts };
           const timer = setTimeout(() => {
             loaded.current = null;
             resolve();
@@ -220,7 +220,11 @@ export function ClipHost() {
         // Only pages, in place: nothing opens other apps or FicShelf's own screens from here.
         onShouldStartLoadWithRequest={(req) => decideNavigation(req.url, 'open', { isTopFrame: (req as { isTopFrame?: boolean }).isTopFrame, navigationType: req.navigationType }).action === 'allow'}
         // iOS can kill a hidden page's web process: load the page the job was on again.
-        onContentProcessDidTerminate={() => setPage((p) => (p ? { key: p.key + 1, uri: here.current.url || p.uri } : p))}
+        // The run hears of it: a reader with one address for every chapter starts over at its first.
+        onContentProcessDidTerminate={() => {
+          here.current = { ...here.current, loading: true, error: undefined, restarts: (here.current.restarts ?? 0) + 1 };
+          setPage((p) => (p ? { key: p.key + 1, uri: here.current.url || p.uri } : p));
+        }}
       />
     </View>
   );

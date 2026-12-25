@@ -134,7 +134,7 @@ export const jobNeedingUser = (jobs: ClipJob[]) => jobs.find((j) => j.state === 
 function storyTarget(key: StoryKey) {
   const s = libraryStore.get().stories[key];
   const clip = s?.source === 'local' ? s.local?.clip : undefined;
-  return s && clip ? { key, title: s.title, chapters: s.chapters, lastUrl: clip.lastUrl, storyTitle: clip.storyTitle, lastTitle: s.chapterTitles?.[s.chapters - 1] } : undefined;
+  return s && clip ? { key, title: s.title, chapters: s.chapters, lastUrl: clip.lastUrl, storyTitle: clip.storyTitle, lastTitle: s.chapterTitles?.[s.chapters - 1], oneAddress: clip.urls.length > 1 && clip.urls[clip.urls.length - 1] === clip.urls[clip.urls.length - 2] } : undefined;
 }
 
 class ClipEngine {

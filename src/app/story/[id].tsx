@@ -73,7 +73,8 @@ export default function StoryScreen() {
   // Keep the library copy fresh and clear "new chapter" badges once the story is opened.
   useEffect(() => {
     if (!q.data) return;
-    upsertStory(q.data, {}, { create: false });
+    // A story that's only here was read from that very record.
+    if (!local) upsertStory(q.data, {}, { create: false });
     if (lib && newChapterCount(lib) > 0) {
       const t = setTimeout(() => acknowledgeUpdates(lib.key), 1500);
       return () => clearTimeout(t);

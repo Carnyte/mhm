@@ -41,14 +41,16 @@ export function GeneratedCover({
   const titleSize = coverTitleSize(title, width);
   // Right above the author's line at any size: under the longest title (5 lines, centred), across no words.
   const bandAt = edge + Math.ceil(base * 0.5 * 1.4) + 2;
+  const colour = coverColour(title);
   return (
     <View
-      style={[styles.shadow, { width, height }, style]}
+      // Its own colour: under a clear box iOS works the shadow out from the pixels, at every frame.
+      style={[styles.shadow, { width, height, backgroundColor: colour }, style]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       testID="generated-cover"
     >
-      <View style={[styles.book, { backgroundColor: coverColour(title) }]}>
+      <View style={[styles.book, { backgroundColor: colour }]}>
         {SPINE.map(([from, to, color]) => (
           <View key={from} style={{ position: 'absolute', top: 0, bottom: 0, left: width * from, width: Math.max(1, width * (to - from)), backgroundColor: color }} />
         ))}
